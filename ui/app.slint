@@ -84,6 +84,10 @@ export component AppWindow inherits Window {
     changed settings-open => {
         if (root.settings-open) {
             root.settings-opened();
+        } else if (root.recording) {
+            // Closing the settings cancels the hotkey recording.
+            root.recording = false;
+            root.recording-changed(false);
         }
     }
 
