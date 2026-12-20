@@ -44,13 +44,24 @@ pub fn capture_selection() -> Option<String> {
 
     let mut inputs: Vec<INPUT> = Vec::new();
     // Relâche les modificateurs encore enfoncés (sinon on enverrait Ctrl+Alt+C).
-    let alt_or_win = [VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN].iter().any(|&k| is_down(k));
+    let alt_or_win = [VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN]
+        .iter()
+        .any(|&k| is_down(k));
     if alt_or_win {
         // Touche « masque » pour éviter l'ouverture du menu (Alt) ou du menu Démarrer (Win).
         inputs.push(key_input(0xE8, false));
         inputs.push(key_input(0xE8, true));
     }
-    for k in [VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN, VK_LCONTROL, VK_RCONTROL] {
+    for k in [
+        VK_LMENU,
+        VK_RMENU,
+        VK_LSHIFT,
+        VK_RSHIFT,
+        VK_LWIN,
+        VK_RWIN,
+        VK_LCONTROL,
+        VK_RCONTROL,
+    ] {
         if is_down(k) {
             inputs.push(key_input(k, true));
         }
@@ -60,7 +71,11 @@ pub fn capture_selection() -> Option<String> {
     inputs.push(key_input(u16::from(b'C'), true));
     inputs.push(key_input(VK_CONTROL, true));
     unsafe {
-        SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+        SendInput(
+            inputs.len() as u32,
+            inputs.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        );
     }
 
     // Attend que l'application ait rempli le presse-papiers (max ~350 ms).
@@ -142,29 +157,49 @@ pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
     unsafe {
         set_dwm_i32(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND);
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize));
+        SetWindowLongPtrW(
+            hwnd,
+            GWL_EXSTYLE,
+            (ex | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize),
+        );
         // Sans ces styles, DWM ne dessine pas de boutons de légende (✕) par-dessus le contenu
         // une fois le cadre étendu à toute la fenêtre.
         let st = GetWindowLongPtrW(hwnd, GWL_STYLE);
         let strip = (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
         if st & strip != 0 {
             SetWindowLongPtrW(hwnd, GWL_STYLE, st & !strip);
-            SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, 0, 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
         }
 
         if !backdrop {
             return false;
         }
         // Teinte sombre ou claire du fond, selon le thème de Windows.
-        set_dwm_i32(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, system_dark_mode() as i32);
+        set_dwm_i32(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            system_dark_mode() as i32,
+        );
         // Fond système disponible seulement à partir de Windows 11 22H2 : sinon l'appel échoue.
         if !set_dwm_i32(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW) {
             return false;
         }
         // Étend le cadre DWM sur toute la fenêtre : les pixels transparents
         // dessinés par Slint laissent alors voir le fond Acrylic.
-        let margins = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+        let margins = MARGINS {
+            cxLeftWidth: -1,
+            cxRightWidth: -1,
+            cyTopHeight: -1,
+            cyBottomHeight: -1,
+        };
         DwmExtendFrameIntoClientArea(hwnd, &margins) == 0
     }
 }
@@ -253,12 +288,14 @@ pub fn listen_for_other_instances(on_signal: impl Fn() + Send + 'static) {
     if h == 0 {
         return;
     }
-    std::thread::spawn(move || loop {
-        let r = unsafe { WaitForSingleObject(h as HANDLE, INFINITE) };
-        if r != WAIT_OBJECT_0 {
-            break;
+    std::thread::spawn(move || {
+        loop {
+            let r = unsafe { WaitForSingleObject(h as HANDLE, INFINITE) };
+            if r != WAIT_OBJECT_0 {
+                break;
+            }
+            on_signal();
         }
-        on_signal();
     });
 }
 
@@ -279,7 +316,15 @@ pub fn autostart_enabled() -> bool {
         let key = wide(RUN_KEY);
         let val = wide(RUN_VALUE);
         let mut size = 0u32;
-        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), val.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut size) == ERROR_SUCCESS
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            val.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut size,
+        ) == ERROR_SUCCESS
     }
 }
 
@@ -288,7 +333,9 @@ pub fn set_autostart(enabled: bool) {
         let key = wide(RUN_KEY);
         let val = wide(RUN_VALUE);
         if enabled {
-            let Some(cmd) = autostart_command() else { return };
+            let Some(cmd) = autostart_command() else {
+                return;
+            };
             let data = wide(&cmd);
             RegSetKeyValueW(
                 HKEY_CURRENT_USER,

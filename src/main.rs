@@ -38,7 +38,20 @@ fn key_name(text: &str) -> Option<String> {
     if c == ' ' {
         return Some("Espace".into());
     }
-    let fkeys = [Key::F1, Key::F2, Key::F3, Key::F4, Key::F5, Key::F6, Key::F7, Key::F8, Key::F9, Key::F10, Key::F11, Key::F12];
+    let fkeys = [
+        Key::F1,
+        Key::F2,
+        Key::F3,
+        Key::F4,
+        Key::F5,
+        Key::F6,
+        Key::F7,
+        Key::F8,
+        Key::F9,
+        Key::F10,
+        Key::F11,
+        Key::F12,
+    ];
     for (i, k) in fkeys.into_iter().enumerate() {
         if char::from(k) == c {
             return Some(format!("F{}", i + 1));
@@ -61,32 +74,83 @@ fn parse_hotkey(s: &str) -> Option<HotKey> {
             k => {
                 let c = k.to_ascii_uppercase();
                 code = Some(match c.as_str() {
-                    "A" => Code::KeyA, "B" => Code::KeyB, "C" => Code::KeyC, "D" => Code::KeyD,
-                    "E" => Code::KeyE, "F" => Code::KeyF, "G" => Code::KeyG, "H" => Code::KeyH,
-                    "I" => Code::KeyI, "J" => Code::KeyJ, "K" => Code::KeyK, "L" => Code::KeyL,
-                    "M" => Code::KeyM, "N" => Code::KeyN, "O" => Code::KeyO, "P" => Code::KeyP,
-                    "Q" => Code::KeyQ, "R" => Code::KeyR, "S" => Code::KeyS, "T" => Code::KeyT,
-                    "U" => Code::KeyU, "V" => Code::KeyV, "W" => Code::KeyW, "X" => Code::KeyX,
-                    "Y" => Code::KeyY, "Z" => Code::KeyZ,
-                    "0" => Code::Digit0, "1" => Code::Digit1, "2" => Code::Digit2, "3" => Code::Digit3,
-                    "4" => Code::Digit4, "5" => Code::Digit5, "6" => Code::Digit6, "7" => Code::Digit7,
-                    "8" => Code::Digit8, "9" => Code::Digit9,
-                    "F1" => Code::F1, "F2" => Code::F2, "F3" => Code::F3, "F4" => Code::F4,
-                    "F5" => Code::F5, "F6" => Code::F6, "F7" => Code::F7, "F8" => Code::F8,
-                    "F9" => Code::F9, "F10" => Code::F10, "F11" => Code::F11, "F12" => Code::F12,
+                    "A" => Code::KeyA,
+                    "B" => Code::KeyB,
+                    "C" => Code::KeyC,
+                    "D" => Code::KeyD,
+                    "E" => Code::KeyE,
+                    "F" => Code::KeyF,
+                    "G" => Code::KeyG,
+                    "H" => Code::KeyH,
+                    "I" => Code::KeyI,
+                    "J" => Code::KeyJ,
+                    "K" => Code::KeyK,
+                    "L" => Code::KeyL,
+                    "M" => Code::KeyM,
+                    "N" => Code::KeyN,
+                    "O" => Code::KeyO,
+                    "P" => Code::KeyP,
+                    "Q" => Code::KeyQ,
+                    "R" => Code::KeyR,
+                    "S" => Code::KeyS,
+                    "T" => Code::KeyT,
+                    "U" => Code::KeyU,
+                    "V" => Code::KeyV,
+                    "W" => Code::KeyW,
+                    "X" => Code::KeyX,
+                    "Y" => Code::KeyY,
+                    "Z" => Code::KeyZ,
+                    "0" => Code::Digit0,
+                    "1" => Code::Digit1,
+                    "2" => Code::Digit2,
+                    "3" => Code::Digit3,
+                    "4" => Code::Digit4,
+                    "5" => Code::Digit5,
+                    "6" => Code::Digit6,
+                    "7" => Code::Digit7,
+                    "8" => Code::Digit8,
+                    "9" => Code::Digit9,
+                    "F1" => Code::F1,
+                    "F2" => Code::F2,
+                    "F3" => Code::F3,
+                    "F4" => Code::F4,
+                    "F5" => Code::F5,
+                    "F6" => Code::F6,
+                    "F7" => Code::F7,
+                    "F8" => Code::F8,
+                    "F9" => Code::F9,
+                    "F10" => Code::F10,
+                    "F11" => Code::F11,
+                    "F12" => Code::F12,
                     _ => return None,
                 })
             }
         }
     }
     let code = code?;
-    let is_fkey = matches!(code, Code::F1 | Code::F2 | Code::F3 | Code::F4 | Code::F5 | Code::F6
-        | Code::F7 | Code::F8 | Code::F9 | Code::F10 | Code::F11 | Code::F12);
+    let is_fkey = matches!(
+        code,
+        Code::F1
+            | Code::F2
+            | Code::F3
+            | Code::F4
+            | Code::F5
+            | Code::F6
+            | Code::F7
+            | Code::F8
+            | Code::F9
+            | Code::F10
+            | Code::F11
+            | Code::F12
+    );
     // Une lettre seule ou avec Maj seulement taperait du texte : on exige Ctrl, Alt ou Win.
     if !is_fkey && (mods - Modifiers::SHIFT).is_empty() {
         return None;
     }
-    Some(HotKey::new(if mods.is_empty() { None } else { Some(mods) }, code))
+    Some(HotKey::new(
+        if mods.is_empty() { None } else { Some(mods) },
+        code,
+    ))
 }
 
 /// (code DeepL, nom affiché)
@@ -149,7 +213,11 @@ struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { target: "FR".into(), secondary: "EN-US".into(), hotkey: default_hotkey() }
+        Self {
+            target: "FR".into(),
+            secondary: "EN-US".into(),
+            hotkey: default_hotkey(),
+        }
     }
 }
 
@@ -178,7 +246,12 @@ enum Job {
     /// Ouvre la connexion TLS à l'avance si elle est probablement fermée.
     Warm,
     Usage,
-    Translate { seq: u64, text: String, target: String, secondary: String },
+    Translate {
+        seq: u64,
+        text: String,
+        target: String,
+        secondary: String,
+    },
 }
 
 fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>) {
@@ -187,7 +260,11 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
 
     let post_usage = |r: Result<(u64, u64), String>, ui: &slint::Weak<AppWindow>| {
         let text = match r {
-            Ok((used, limit)) => format!("Ce mois-ci : {} / {} caractères", fmt_num(used), fmt_num(limit)),
+            Ok((used, limit)) => format!(
+                "Ce mois-ci : {} / {} caractères",
+                fmt_num(used),
+                fmt_num(limit)
+            ),
             Err(e) => e,
         };
         let _ = ui.upgrade_in_event_loop(move |app| app.set_usage_text(text.into()));
@@ -208,7 +285,12 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                     last_net = Instant::now();
                 }
             }
-            Job::Translate { seq, text, target, secondary } => {
+            Job::Translate {
+                seq,
+                text,
+                target,
+                secondary,
+            } => {
                 if seq != latest.load(Ordering::SeqCst) {
                     continue; // une frappe plus récente l'a remplacé
                 }
@@ -217,8 +299,12 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                 } else {
                     client.translate(&text, &target).and_then(|t| {
                         // Texte déjà dans la langue cible : on bascule sur la langue de secours.
-                        if lang_base(&t.detected).eq_ignore_ascii_case(lang_base(&target)) && secondary != target {
-                            client.translate(&text, &secondary).map(|t2| (t2, Some(secondary.clone())))
+                        if lang_base(&t.detected).eq_ignore_ascii_case(lang_base(&target))
+                            && secondary != target
+                        {
+                            client
+                                .translate(&text, &secondary)
+                                .map(|t2| (t2, Some(secondary.clone())))
                         } else {
                             Ok((t, None))
                         }
@@ -237,8 +323,14 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                             app.set_detected_lang(detected_name(&t.detected).into());
                             app.set_status_is_error(false);
                             let status = match fallback {
-                                Some(code) => format!("Déjà en {} → traduit en {}", detected_name(&t.detected).to_lowercase(), LANGS[lang_index(&code)].1.to_lowercase()),
-                                None => format!("{} caractères", app.get_source_text().chars().count()),
+                                Some(code) => format!(
+                                    "Déjà en {} → traduit en {}",
+                                    detected_name(&t.detected).to_lowercase(),
+                                    LANGS[lang_index(&code)].1.to_lowercase()
+                                ),
+                                None => {
+                                    format!("{} caractères", app.get_source_text().chars().count())
+                                }
                             };
                             app.set_status(status.into());
                         }
@@ -257,7 +349,7 @@ fn fmt_num(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push('\u{202F}');
         }
         out.push(ch);
@@ -368,23 +460,25 @@ impl State {
         self.seen_focus.set(false);
         self.shown_at.set(Instant::now());
         let weak = Rc::downgrade(self);
-        self.watch.start(TimerMode::Repeated, Duration::from_millis(150), move || {
-            let Some(st) = weak.upgrade() else { return };
-            if win::foreground_is_ours() {
-                st.seen_focus.set(true);
-            } else if st.seen_focus.get()
-                && !st.app.get_pinned()
-                && !st.app.get_settings_open()
-                && st.shown_at.get().elapsed() > Duration::from_millis(800)
-            {
-                st.hide_popup();
-            }
-        });
+        self.watch
+            .start(TimerMode::Repeated, Duration::from_millis(150), move || {
+                let Some(st) = weak.upgrade() else { return };
+                if win::foreground_is_ours() {
+                    st.seen_focus.set(true);
+                } else if st.seen_focus.get()
+                    && !st.app.get_pinned()
+                    && !st.app.get_settings_open()
+                    && st.shown_at.get().elapsed() > Duration::from_millis(800)
+                {
+                    st.hide_popup();
+                }
+            });
     }
 
     /// Active un nouveau raccourci global. En cas d'échec, l'ancien est remis.
     fn apply_hotkey(&self, label: &str) -> Result<(), String> {
-        let hk = parse_hotkey(label).ok_or("Combinaison non prise en charge (il faut Ctrl, Alt ou Win)")?;
+        let hk = parse_hotkey(label)
+            .ok_or("Combinaison non prise en charge (il faut Ctrl, Alt ou Win)")?;
         let old = self.current_hotkey.take();
         if let Some(o) = old {
             let _ = self.hotkeys.unregister(o);
@@ -394,7 +488,9 @@ impl State {
                 let _ = self.hotkeys.register(o);
                 self.current_hotkey.set(Some(o));
             }
-            return Err(format!("{label} est déjà utilisé par une autre application"));
+            return Err(format!(
+                "{label} est déjà utilisé par une autre application"
+            ));
         }
         self.current_hotkey.set(Some(hk));
         self.app.set_hotkey_text(label.into());
@@ -437,7 +533,11 @@ fn tray_icon_image() -> tray_icon::Icon {
             // Deux « lignes de texte » blanches
             let line = |y0: f32, x1: f32| fy >= y0 && fy < y0 + 3.0 && fx >= 8.0 && fx < x1;
             let white = line(10.0, 24.0) || line(16.0, 20.0) || line(22.0, 22.0);
-            let (rr, gg, bb) = if white { (255, 255, 255) } else { (0x0F, 0x6C, 0xBD) };
+            let (rr, gg, bb) = if white {
+                (255, 255, 255)
+            } else {
+                (0x0F, 0x6C, 0xBD)
+            };
             let i = ((y * S + x) * 4) as usize;
             px[i..i + 4].copy_from_slice(&[rr, gg, bb, (alpha * 255.0) as u8]);
         }
@@ -519,11 +619,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_source_edited(move |_| {
         let Some(st) = weak.upgrade() else { return };
         let w = Rc::downgrade(&st);
-        st.debounce.start(TimerMode::SingleShot, Duration::from_millis(350), move || {
-            if let Some(st) = w.upgrade() {
-                st.translate_now();
-            }
-        });
+        st.debounce.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(350),
+            move || {
+                if let Some(st) = w.upgrade() {
+                    st.translate_now();
+                }
+            },
+        );
     });
 
     let weak = Rc::downgrade(&state);
@@ -559,11 +663,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = c.set_text(st.app.get_result_text().to_string());
             st.app.set_copied(true);
             let w = st.app.as_weak();
-            st.copied.start(TimerMode::SingleShot, Duration::from_millis(1200), move || {
-                if let Some(a) = w.upgrade() {
-                    a.set_copied(false);
-                }
-            });
+            st.copied.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(1200),
+                move || {
+                    if let Some(a) = w.upgrade() {
+                        a.set_copied(false);
+                    }
+                },
+            );
         }
     });
 
@@ -579,7 +687,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(a) = weak_app.upgrade() else { return };
         let s = a.window().scale_factor();
         let p = a.window().position();
-        a.window().set_position(PhysicalPosition::new(p.x + (dx * s) as i32, p.y + (dy * s) as i32));
+        a.window().set_position(PhysicalPosition::new(
+            p.x + (dx * s) as i32,
+            p.y + (dy * s) as i32,
+        ));
     });
 
     let weak = Rc::downgrade(&state);
@@ -617,16 +728,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let weak = Rc::downgrade(&state);
     app.on_hotkey_recorded(move |text, ctrl, alt, shift, meta| {
-        let Some(st) = weak.upgrade() else { return false };
+        let Some(st) = weak.upgrade() else {
+            return false;
+        };
         let Some(key) = key_name(&text) else {
-            st.app.set_hotkey_error("Touche non prise en charge (lettre, chiffre, Espace ou F1-F12)".into());
+            st.app.set_hotkey_error(
+                "Touche non prise en charge (lettre, chiffre, Espace ou F1-F12)".into(),
+            );
             return false;
         };
         let mut parts = Vec::new();
-        if ctrl { parts.push("Ctrl".to_string()); }
-        if alt { parts.push("Alt".to_string()); }
-        if shift { parts.push("Maj".to_string()); }
-        if meta { parts.push("Win".to_string()); }
+        if ctrl {
+            parts.push("Ctrl".to_string());
+        }
+        if alt {
+            parts.push("Alt".to_string());
+        }
+        if shift {
+            parts.push("Maj".to_string());
+        }
+        if meta {
+            parts.push("Win".to_string());
+        }
         parts.push(key);
         let label = parts.join("+");
         // L'ancien raccourci a été libéré au début de l'enregistrement : on le remet
@@ -664,7 +787,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::thread::spawn(|| {
             let cursor = win::cursor_pos();
             let text = win::capture_selection();
-            let _ = slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(text, cursor)));
+            let _ =
+                slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(text, cursor)));
         });
     }));
 
@@ -672,8 +796,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let menu = Menu::new();
     let settings_item = MenuItem::new("Paramètres", true, None);
     let quit_item = MenuItem::new("Quitter", true, None);
-    menu.append_items(&[&open_item, &settings_item, &PredefinedMenuItem::separator(), &quit_item])?;
-    let (open_id, settings_id, quit_id) = (open_item.id().clone(), settings_item.id().clone(), quit_item.id().clone());
+    menu.append_items(&[
+        &open_item,
+        &settings_item,
+        &PredefinedMenuItem::separator(),
+        &quit_item,
+    ])?;
+    let (open_id, settings_id, quit_id) = (
+        open_item.id().clone(),
+        settings_item.id().clone(),
+        quit_item.id().clone(),
+    );
 
     let _tray = TrayIconBuilder::new()
         .with_icon(tray_icon_image())
@@ -684,7 +817,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
         let id = e.id;
-        let (open_id, settings_id, quit_id) = (open_id.clone(), settings_id.clone(), quit_id.clone());
+        let (open_id, settings_id, quit_id) =
+            (open_id.clone(), settings_id.clone(), quit_id.clone());
         let cursor = win::cursor_pos();
         let _ = slint::invoke_from_event_loop(move || {
             if id == quit_id {
@@ -701,15 +835,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })));
 
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
-        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = e
+        {
             let cursor = win::cursor_pos();
-            let _ = slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(None, cursor)));
+            let _ =
+                slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(None, cursor)));
         }
     }));
 
     // ---- pré-chauffe du rendu : affiche hors écran puis cache,
     // pour que la première ouverture soit instantanée.
-    app.window().set_position(PhysicalPosition::new(-32000, -32000));
+    app.window()
+        .set_position(PhysicalPosition::new(-32000, -32000));
     app.show()?;
     if let Some(h) = hwnd(&app) {
         app.set_translucent(win::style_popup(h, true));

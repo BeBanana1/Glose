@@ -40,7 +40,10 @@ impl DeepL {
             .tcp_keepalive(Duration::from_secs(30))
             .build()
             .expect("client HTTP");
-        Self { http, key: String::new() }
+        Self {
+            http,
+            key: String::new(),
+        }
     }
 
     pub fn set_key(&mut self, key: String) {
@@ -76,9 +79,13 @@ impl DeepL {
         if !status.is_success() {
             return Err(explain_status(status.as_u16()));
         }
-        let mut r: TranslateResponse = resp.json().map_err(|e| format!("Réponse invalide : {e}"))?;
+        let mut r: TranslateResponse =
+            resp.json().map_err(|e| format!("Réponse invalide : {e}"))?;
         let t = r.translations.pop().ok_or("Réponse vide")?;
-        Ok(Translated { text: t.text, detected: t.detected_source_language })
+        Ok(Translated {
+            text: t.text,
+            detected: t.detected_source_language,
+        })
     }
 
     /// Renvoie (utilisés, limite). Sert aussi à « réveiller » la connexion TLS.
