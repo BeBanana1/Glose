@@ -1,6 +1,6 @@
 import { Button, CheckBox, ComboBox, TextEdit, LineEdit, Palette, Spinner } from "std-widgets.slint";
 
-// Petit bouton icône (texte) sans fond, avec survol.
+// Small borderless icon button (icon font glyph) with a hover state.
 component IconButton inherits Rectangle {
     in property <string> icon;
     in property <string> tooltip;
@@ -35,7 +35,7 @@ export component AppWindow inherits Window {
     background: root.translucent ? transparent : Palette.background;
     default-font-size: 14px;
 
-    // --- État partagé avec Rust ---
+    // --- State shared with Rust ---
     in property <bool> translucent: false;
     in property <[string]> languages;
     in-out property <int> target-index: 0;
@@ -49,7 +49,7 @@ export component AppWindow inherits Window {
     in-out property <bool> pinned;
     in property <string> hotkey-text;
 
-    // Paramètres
+    // Settings
     in-out property <bool> settings-open;
     in-out property <string> api-key;
     in-out property <int> secondary-index: 1;
@@ -94,7 +94,7 @@ export component AppWindow inherits Window {
                 padding-top: 8px;
                 spacing: 8px;
 
-                // ---------- En-tête (zone de déplacement) ----------
+                // ---------- Header (drag area) ----------
                 HorizontalLayout {
                     height: 36px;
                     spacing: 6px;
@@ -136,7 +136,7 @@ export component AppWindow inherits Window {
                     }
                     if !root.settings-open: IconButton {
                         icon: "\u{E8AB}";
-                        tooltip: "Inverser";
+                        tooltip: "Swap languages";
                         clicked => { root.swap-languages(); }
                     }
                     IconButton {
@@ -157,7 +157,7 @@ export component AppWindow inherits Window {
 
                 Rectangle {
                 vertical-stretch: 1;
-                // ---------- Vue traduction ----------
+                // ---------- Translation view ----------
                 Rectangle { visible: !root.settings-open; VerticalLayout {
                     spacing: 8px;
 
@@ -165,7 +165,7 @@ export component AppWindow inherits Window {
                         vertical-stretch: 1;
                         wrap: word-wrap;
                         text <=> root.source-text;
-                        placeholder-text: "Tape ou sélectionne du texte puis " + root.hotkey-text + "…";
+                        placeholder-text: "Type, or select text anywhere and press " + root.hotkey-text + "…";
                         edited(t) => { root.source-edited(t); }
                     }
 
@@ -205,7 +205,7 @@ export component AppWindow inherits Window {
                             color: root.status-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
                         }
                         Button {
-                            text: root.copied ? "Copié ✓" : "Copier";
+                            text: root.copied ? "Copied" : "Copy";
                             primary: true;
                             enabled: root.result-text != "";
                             clicked => { root.copy-result(); }
@@ -214,19 +214,19 @@ export component AppWindow inherits Window {
                 }
 
                 }
-                // ---------- Vue paramètres ----------
+                // ---------- Settings view ----------
                 Rectangle { visible: root.settings-open; VerticalLayout {
                     spacing: 8px;
                     alignment: start;
 
-                    Text { text: "Clé API DeepL"; font-weight: 600; color: Palette.foreground; }
+                    Text { text: "DeepL API key"; font-weight: 600; color: Palette.foreground; }
                     LineEdit {
                         input-type: password;
                         placeholder-text: "xxxxxxxx-xxxx-…:fx";
                         text <=> root.api-key;
                     }
                     Text {
-                        text: "Les clés gratuites finissent par « :fx ». Rangée dans le Gestionnaire d'identification Windows.";
+                        text: "Free keys end with \":fx\". Stored in Windows Credential Manager.";
                         wrap: word-wrap;
                         font-size: 12px;
                         color: Palette.foreground.transparentize(0.45);
@@ -239,9 +239,9 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                             alignment: center;
                             spacing: 2px;
-                            Text { text: "Langue de secours"; font-weight: 600; color: Palette.foreground; }
+                            Text { text: "Fallback language"; font-weight: 600; color: Palette.foreground; }
                             Text {
-                                text: "Si le texte est déjà dans la langue cible";
+                                text: "Used when the text is already in the target language";
                                 font-size: 12px;
                                 color: Palette.foreground.transparentize(0.45);
                             }
@@ -259,11 +259,11 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                             alignment: center;
                             spacing: 2px;
-                            Text { text: "Raccourci"; font-weight: 600; color: Palette.foreground; }
+                            Text { text: "Hotkey"; font-weight: 600; color: Palette.foreground; }
                             Text {
                                 text: root.hotkey-error != "" ? root.hotkey-error
-                                    : root.recording ? "Appuie sur la combinaison (Échap pour annuler)"
-                                    : "Clique sur le raccourci pour le changer";
+                                    : root.recording ? "Press the new shortcut (Esc to cancel)"
+                                    : "Click the shortcut to change it";
                                 font-size: 12px;
                                 overflow: elide;
                                 color: root.hotkey-error != "" ? #e5484d : Palette.foreground.transparentize(0.45);
@@ -316,7 +316,7 @@ export component AppWindow inherits Window {
                     }
 
                     CheckBox {
-                        text: "Lancer Glose au démarrage de Windows";
+                        text: "Start Glose with Windows";
                         checked <=> root.autostart;
                     }
 
@@ -332,7 +332,7 @@ export component AppWindow inherits Window {
                             color: Palette.foreground.transparentize(0.45);
                         }
                         Button {
-                            text: "Enregistrer";
+                            text: "Save";
                             primary: true;
                             clicked => { root.save-settings(); }
                         }

@@ -25,7 +25,7 @@ fn default_hotkey() -> String {
     DEFAULT_HOTKEY.to_string()
 }
 
-/// Nom lisible d'une touche Slint (« d » -> « D », F1…F12, Espace…), ou None si non gérée.
+/// Display name of a Slint key ("d" -> "D", F1-F12, Space), or None if unsupported.
 fn key_name(text: &str) -> Option<String> {
     use slint::platform::Key;
     let c = text.chars().next()?;
@@ -36,7 +36,7 @@ fn key_name(text: &str) -> Option<String> {
         return Some(c.to_ascii_uppercase().to_string());
     }
     if c == ' ' {
-        return Some("Espace".into());
+        return Some("Space".into());
     }
     let fkeys = [
         Key::F1,
@@ -60,7 +60,8 @@ fn key_name(text: &str) -> Option<String> {
     None
 }
 
-/// « Ctrl+Alt+D » -> HotKey
+/// "Ctrl+Alt+D" -> HotKey.
+/// Also accepts the French labels ("Maj", "Espace") written by older versions.
 fn parse_hotkey(s: &str) -> Option<HotKey> {
     let mut mods = Modifiers::empty();
     let mut code = None;
@@ -143,7 +144,7 @@ fn parse_hotkey(s: &str) -> Option<HotKey> {
             | Code::F11
             | Code::F12
     );
-    // Une lettre seule ou avec Maj seulement taperait du texte : on exige Ctrl, Alt ou Win.
+    // A letter alone or with Shift only would type text: require Ctrl, Alt or Win.
     if !is_fkey && (mods - Modifiers::SHIFT).is_empty() {
         return None;
     }
@@ -153,34 +154,34 @@ fn parse_hotkey(s: &str) -> Option<HotKey> {
     ))
 }
 
-/// (code DeepL, nom affiché)
+/// (DeepL code, display name)
 const LANGS: &[(&str, &str)] = &[
-    ("FR", "Français"),
-    ("EN-US", "Anglais (US)"),
-    ("EN-GB", "Anglais (UK)"),
-    ("DE", "Allemand"),
-    ("ES", "Espagnol"),
-    ("IT", "Italien"),
-    ("PT-BR", "Portugais (BR)"),
-    ("PT-PT", "Portugais (PT)"),
-    ("NL", "Néerlandais"),
-    ("PL", "Polonais"),
-    ("RU", "Russe"),
-    ("UK", "Ukrainien"),
-    ("JA", "Japonais"),
-    ("ZH-HANS", "Chinois (simplifié)"),
-    ("KO", "Coréen"),
-    ("AR", "Arabe"),
-    ("SV", "Suédois"),
-    ("DA", "Danois"),
-    ("FI", "Finnois"),
-    ("NB", "Norvégien"),
-    ("CS", "Tchèque"),
-    ("TR", "Turc"),
-    ("EL", "Grec"),
-    ("HU", "Hongrois"),
-    ("RO", "Roumain"),
-    ("ID", "Indonésien"),
+    ("FR", "French"),
+    ("EN-US", "English (US)"),
+    ("EN-GB", "English (UK)"),
+    ("DE", "German"),
+    ("ES", "Spanish"),
+    ("IT", "Italian"),
+    ("PT-BR", "Portuguese (BR)"),
+    ("PT-PT", "Portuguese (PT)"),
+    ("NL", "Dutch"),
+    ("PL", "Polish"),
+    ("RU", "Russian"),
+    ("UK", "Ukrainian"),
+    ("JA", "Japanese"),
+    ("ZH-HANS", "Chinese (simplified)"),
+    ("KO", "Korean"),
+    ("AR", "Arabic"),
+    ("SV", "Swedish"),
+    ("DA", "Danish"),
+    ("FI", "Finnish"),
+    ("NB", "Norwegian"),
+    ("CS", "Czech"),
+    ("TR", "Turkish"),
+    ("EL", "Greek"),
+    ("HU", "Hungarian"),
+    ("RO", "Romanian"),
+    ("ID", "Indonesian"),
 ];
 
 fn lang_base(code: &str) -> &str {
@@ -191,7 +192,7 @@ fn lang_index(code: &str) -> usize {
     LANGS.iter().position(|(c, _)| *c == code).unwrap_or(0)
 }
 
-/// Nom court d'une langue source détectée (« EN » -> « Anglais »).
+/// Short name of a detected source language ("EN" -> "English").
 fn detected_name(code: &str) -> String {
     let base = lang_base(code).to_uppercase();
     LANGS
@@ -239,11 +240,11 @@ fn save_config(c: &Config) {
     }
 }
 
-// ---------------------------------------------------------------- worker réseau
+// ---------------------------------------------------------------- network worker
 
 enum Job {
     SetKey(String),
-    /// Ouvre la connexion TLS à l'avance si elle est probablement fermée.
+    /// Opens the TLS connection ahead of time if it is probably closed.
     Warm,
     Usage,
     Translate {
@@ -261,7 +262,7 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
     let post_usage = |r: Result<(u64, u64), String>, ui: &slint::Weak<AppWindow>| {
         let text = match r {
             Ok((used, limit)) => format!(
-                "Ce mois-ci : {} / {} caractères",
+                "This month: {} / {} characters",
                 fmt_num(used),
                 fmt_num(limit)
             ),
@@ -292,13 +293,13 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                 secondary,
             } => {
                 if seq != latest.load(Ordering::SeqCst) {
-                    continue; // une frappe plus récente l'a remplacé
+                    continue; // superseded by a more recent keystroke
                 }
                 let result = if !client.has_key() {
-                    Err("Ajoute ta clé API DeepL dans les paramètres (⚙)".to_string())
+                    Err("Add your DeepL API key in the settings".to_string())
                 } else {
                     client.translate(&text, &target).and_then(|t| {
-                        // Texte déjà dans la langue cible : on bascule sur la langue de secours.
+                        // Text already in the target language: switch to the fallback language.
                         if lang_base(&t.detected).eq_ignore_ascii_case(lang_base(&target))
                             && secondary != target
                         {
@@ -324,12 +325,12 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                             app.set_status_is_error(false);
                             let status = match fallback {
                                 Some(code) => format!(
-                                    "Déjà en {} → traduit en {}",
-                                    detected_name(&t.detected).to_lowercase(),
-                                    LANGS[lang_index(&code)].1.to_lowercase()
+                                    "Already in {} → translated to {}",
+                                    detected_name(&t.detected),
+                                    LANGS[lang_index(&code)].1
                                 ),
                                 None => {
-                                    format!("{} caractères", app.get_source_text().chars().count())
+                                    format!("{} characters", app.get_source_text().chars().count())
                                 }
                             };
                             app.set_status(status.into());
@@ -350,14 +351,14 @@ fn fmt_num(n: u64) -> String {
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
         if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push('\u{202F}');
+            out.push(',');
         }
         out.push(ch);
     }
     out
 }
 
-// ---------------------------------------------------------------- état UI
+// ---------------------------------------------------------------- UI state
 
 struct State {
     app: AppWindow,
@@ -433,7 +434,7 @@ impl State {
             }
         }
 
-        // Position près du curseur, sans dépasser de l'écran.
+        // Place it next to the cursor, without going off screen.
         let scale = app.window().scale_factor();
         let (w, h) = ((500.0 * scale) as i32, (380.0 * scale) as i32);
         let area = win::work_area_at(cursor.0, cursor.1);
@@ -456,7 +457,7 @@ impl State {
         }
         app.invoke_focus_source();
 
-        // Ferme le popup quand on clique ailleurs (sauf s'il est épinglé).
+        // Close the popup when the user clicks elsewhere (unless it is pinned).
         self.seen_focus.set(false);
         self.shown_at.set(Instant::now());
         let weak = Rc::downgrade(self);
@@ -475,10 +476,9 @@ impl State {
             });
     }
 
-    /// Active un nouveau raccourci global. En cas d'échec, l'ancien est remis.
+    /// Registers a new global hotkey. On failure, the previous one is restored.
     fn apply_hotkey(&self, label: &str) -> Result<(), String> {
-        let hk = parse_hotkey(label)
-            .ok_or("Combinaison non prise en charge (il faut Ctrl, Alt ou Win)")?;
+        let hk = parse_hotkey(label).ok_or("Unsupported shortcut (it needs Ctrl, Alt or Win)")?;
         let old = self.current_hotkey.take();
         if let Some(o) = old {
             let _ = self.hotkeys.unregister(o);
@@ -488,13 +488,11 @@ impl State {
                 let _ = self.hotkeys.register(o);
                 self.current_hotkey.set(Some(o));
             }
-            return Err(format!(
-                "{label} est déjà utilisé par une autre application"
-            ));
+            return Err(format!("{label} is already used by another application"));
         }
         self.current_hotkey.set(Some(hk));
         self.app.set_hotkey_text(label.into());
-        self.open_item.set_text(format!("Ouvrir\t{label}"));
+        self.open_item.set_text(format!("Open\t{label}"));
         self.config.borrow_mut().hotkey = label.to_string();
         save_config(&self.config.borrow());
         Ok(())
@@ -502,7 +500,7 @@ impl State {
 
     fn hide_popup(&self) {
         self.watch.stop();
-        // Popup fermé en plein enregistrement : on remet le raccourci actuel.
+        // Popup closed while recording a hotkey: restore the current one.
         if self.app.get_recording() {
             self.app.set_recording(false);
             if let Some(hk) = self.current_hotkey.get() {
@@ -513,7 +511,7 @@ impl State {
     }
 }
 
-// ---------------------------------------------------------------- icône
+// ---------------------------------------------------------------- tray icon
 
 fn tray_icon_image() -> tray_icon::Icon {
     const S: u32 = 32;
@@ -521,7 +519,7 @@ fn tray_icon_image() -> tray_icon::Icon {
     for y in 0..S {
         for x in 0..S {
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            // Carré arrondi (rayon 7)
+            // Rounded square (radius 7)
             let r = 7.0;
             let cx = fx.clamp(r, S as f32 - r);
             let cy = fy.clamp(r, S as f32 - r);
@@ -530,7 +528,7 @@ fn tray_icon_image() -> tray_icon::Icon {
             if alpha <= 0.0 {
                 continue;
             }
-            // Deux « lignes de texte » blanches
+            // White "lines of text"
             let line = |y0: f32, x1: f32| fy >= y0 && fy < y0 + 3.0 && fx >= 8.0 && fx < x1;
             let white = line(10.0, 24.0) || line(16.0, 20.0) || line(22.0, 22.0);
             let (rr, gg, bb) = if white {
@@ -542,14 +540,14 @@ fn tray_icon_image() -> tray_icon::Icon {
             px[i..i + 4].copy_from_slice(&[rr, gg, bb, (alpha * 255.0) as u8]);
         }
     }
-    tray_icon::Icon::from_rgba(px, S, S).expect("icône")
+    tray_icon::Icon::from_rgba(px, S, S).expect("tray icon")
 }
 
 // ---------------------------------------------------------------- main
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !win::single_instance() {
-        // Déjà lancée (peut-être cachée dans la zone de notification) : on lui demande de s'afficher.
+        // Already running (maybe hidden in the notification area): ask it to show itself.
         win::signal_existing_instance();
         return Ok(());
     }
@@ -564,7 +562,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.set_secondary_index(lang_index(&config.secondary) as i32);
     app.set_hotkey_text(config.hotkey.clone().into());
 
-    // Worker réseau
+    // Network worker
     let (tx, rx) = channel::<Job>();
     let latest = Arc::new(AtomicU64::new(0));
     {
@@ -578,15 +576,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if has_key {
         app.set_api_key(key.clone().into());
         let _ = tx.send(Job::SetKey(key));
-        let _ = tx.send(Job::Usage); // réveille aussi la connexion
+        let _ = tx.send(Job::Usage); // also warms up the connection
     }
 
-    // Raccourci global et menu, créés avant l'état qui les garde.
+    // Global hotkey manager and menu item, created before the state that owns them.
     let hotkeys = GlobalHotKeyManager::new()?;
-    let open_item = MenuItem::new(format!("Ouvrir\t{}", config.hotkey), true, None);
+    let open_item = MenuItem::new(format!("Open\t{}", config.hotkey), true, None);
 
-    // Démarrage avec Windows : activé par défaut au premier lancement,
-    // et chemin de l'exe remis à jour s'il a été déplacé.
+    // Start with Windows: enabled by default on first run,
+    // and the executable path is refreshed in case it was moved.
     let first_run = !has_key && config_path().map(|p| !p.exists()).unwrap_or(true);
     if first_run || win::autostart_enabled() {
         win::set_autostart(true);
@@ -610,11 +608,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let hk_label = state.config.borrow().hotkey.clone();
     if state.apply_hotkey(&hk_label).is_err() && state.apply_hotkey(DEFAULT_HOTKEY).is_err() {
-        app.set_hotkey_error("Raccourci indisponible : choisis-en un autre".into());
+        app.set_hotkey_error("Hotkey unavailable: pick another one".into());
     }
     STATE.with(|s| *s.borrow_mut() = Some(state.clone()));
 
-    // ---- callbacks UI
+    // ---- UI callbacks
     let weak = Rc::downgrade(&state);
     app.on_source_edited(move |_| {
         let Some(st) = weak.upgrade() else { return };
@@ -646,7 +644,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if detected.is_empty() || result.is_empty() {
             return;
         }
-        // Langue détectée -> nouvelle cible
+        // Detected language becomes the new target
         if let Some(idx) = LANGS.iter().position(|(_, n)| n.starts_with(&detected)) {
             st.app.set_target_index(idx as i32);
             st.config.borrow_mut().target = LANGS[idx].0.to_string();
@@ -711,12 +709,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.translate_now();
     });
 
-    // ---- enregistrement d'un nouveau raccourci
+    // ---- recording a new hotkey
     let weak = Rc::downgrade(&state);
     app.on_recording_changed(move |recording| {
         let Some(st) = weak.upgrade() else { return };
         st.app.set_hotkey_error("".into());
-        // Pendant l'enregistrement, on libère le raccourci actuel pour pouvoir le resaisir.
+        // While recording, release the current hotkey so it can be typed again.
         if recording {
             if let Some(hk) = st.current_hotkey.get() {
                 let _ = st.hotkeys.unregister(hk);
@@ -732,9 +730,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return false;
         };
         let Some(key) = key_name(&text) else {
-            st.app.set_hotkey_error(
-                "Touche non prise en charge (lettre, chiffre, Espace ou F1-F12)".into(),
-            );
+            st.app
+                .set_hotkey_error("Unsupported key (letter, digit, Space or F1-F12)".into());
             return false;
         };
         let mut parts = Vec::new();
@@ -745,15 +742,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             parts.push("Alt".to_string());
         }
         if shift {
-            parts.push("Maj".to_string());
+            parts.push("Shift".to_string());
         }
         if meta {
             parts.push("Win".to_string());
         }
         parts.push(key);
         let label = parts.join("+");
-        // L'ancien raccourci a été libéré au début de l'enregistrement : on le remet
-        // pour que apply_hotkey puisse le restaurer en cas d'échec.
+        // The old hotkey was released when recording started: register it again
+        // so that apply_hotkey can restore it on failure.
         if let Some(hk) = st.current_hotkey.get() {
             let _ = st.hotkeys.register(hk);
         }
@@ -772,14 +769,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // ---- raccourci global
+    // ---- global hotkey
     let jobs = tx.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
         if e.state != HotKeyState::Pressed {
             return;
         }
         if win::foreground_is_ours() {
-            // Déjà ouvert et actif : le raccourci referme.
+            // Already open and focused: the hotkey closes it.
             let _ = slint::invoke_from_event_loop(|| with_state(|st| st.hide_popup()));
             return;
         }
@@ -792,10 +789,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }));
 
-    // ---- icône de la zone de notification
+    // ---- notification area icon
     let menu = Menu::new();
-    let settings_item = MenuItem::new("Paramètres", true, None);
-    let quit_item = MenuItem::new("Quitter", true, None);
+    let settings_item = MenuItem::new("Settings", true, None);
+    let quit_item = MenuItem::new("Quit", true, None);
     menu.append_items(&[
         &open_item,
         &settings_item,
@@ -810,7 +807,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let _tray = TrayIconBuilder::new()
         .with_icon(tray_icon_image())
-        .with_tooltip("Glose — traduction DeepL")
+        .with_tooltip("Glose - DeepL translator")
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .build()?;
@@ -847,8 +844,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }));
 
-    // ---- pré-chauffe du rendu : affiche hors écran puis cache,
-    // pour que la première ouverture soit instantanée.
+    // ---- renderer warm-up: show off screen then hide,
+    // so that the first real opening is instant.
     app.window()
         .set_position(PhysicalPosition::new(-32000, -32000));
     app.show()?;
@@ -857,13 +854,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     app.hide()?;
 
-    // Relancer l'exe alors qu'il tourne déjà : on affiche le popup.
+    // Launching the executable again while it runs shows the popup.
     win::listen_for_other_instances(|| {
         let cursor = win::cursor_pos();
         let _ = slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(None, cursor)));
     });
 
-    // Premier lancement sans clé : on ouvre directement les paramètres.
+    // First run without a key: open the settings right away.
     if !has_key && !background {
         let cursor = win::cursor_pos();
         state.show_popup(None, cursor);

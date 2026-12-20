@@ -1,4 +1,4 @@
-//! Client minimal pour l'API DeepL (v2), avec connexion réutilisée.
+//! Minimal DeepL API (v2) client, reusing its HTTPS connection.
 
 use serde::Deserialize;
 use std::time::Duration;
@@ -27,7 +27,7 @@ struct UsageResponse {
 
 pub struct Translated {
     pub text: String,
-    /// Code renvoyé par DeepL, ex. "FR", "EN".
+    /// Code returned by DeepL, e.g. "FR", "EN".
     pub detected: String,
 }
 
@@ -74,42 +74,41 @@ impl DeepL {
             .header("Authorization", self.auth())
             .json(&body)
             .send()
-            .map_err(|e| format!("Réseau : {e}"))?;
+            .map_err(|e| format!("Network error: {e}"))?;
         let status = resp.status();
         if !status.is_success() {
             return Err(explain_status(status.as_u16()));
         }
-        let mut r: TranslateResponse =
-            resp.json().map_err(|e| format!("Réponse invalide : {e}"))?;
-        let t = r.translations.pop().ok_or("Réponse vide")?;
+        let mut r: TranslateResponse = resp.json().map_err(|e| format!("Invalid response: {e}"))?;
+        let t = r.translations.pop().ok_or("Empty response")?;
         Ok(Translated {
             text: t.text,
             detected: t.detected_source_language,
         })
     }
 
-    /// Renvoie (utilisés, limite). Sert aussi à « réveiller » la connexion TLS.
+    /// Returns (used, limit). Also used to warm up the TLS connection.
     pub fn usage(&self) -> Result<(u64, u64), String> {
         let resp = self
             .http
             .get(format!("{}/usage", self.base()))
             .header("Authorization", self.auth())
             .send()
-            .map_err(|e| format!("Réseau : {e}"))?;
+            .map_err(|e| format!("Network error: {e}"))?;
         if !resp.status().is_success() {
             return Err(explain_status(resp.status().as_u16()));
         }
-        let u: UsageResponse = resp.json().map_err(|e| format!("Réponse invalide : {e}"))?;
+        let u: UsageResponse = resp.json().map_err(|e| format!("Invalid response: {e}"))?;
         Ok((u.character_count, u.character_limit))
     }
 }
 
 fn explain_status(code: u16) -> String {
     match code {
-        401 | 403 => "Clé API refusée (vérifie-la dans les paramètres)".into(),
-        429 => "Trop de requêtes, réessaie dans un instant".into(),
-        456 => "Quota de caractères épuisé pour ce mois".into(),
-        500..=599 => format!("DeepL est indisponible (erreur {code})"),
-        _ => format!("Erreur DeepL {code}"),
+        401 | 403 => "API key rejected (check it in the settings)".into(),
+        429 => "Too many requests, try again in a moment".into(),
+        456 => "Monthly character quota exceeded".into(),
+        500..=599 => format!("DeepL is unavailable (error {code})"),
+        _ => format!("DeepL error {code}"),
     }
 }

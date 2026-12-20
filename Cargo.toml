@@ -2,7 +2,7 @@
 name = "glose"
 version = "0.1.0"
 edition = "2024"
-description = "Client DeepL léger pour Windows"
+description = "Lightweight DeepL client for Windows"
 license = "MIT"
 
 [dependencies]

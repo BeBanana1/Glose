@@ -1,4 +1,4 @@
-//! Petits utilitaires Win32 : sélection, curseur, fenêtres, identifiants.
+//! Small Win32 helpers: selection, cursor, windows, credentials, autostart.
 
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
@@ -34,21 +34,21 @@ fn is_down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-/// Copie la sélection de l'application au premier plan (Ctrl+C simulé)
-/// et renvoie le texte. Si rien n'a été copié, renvoie le presse-papiers actuel.
-/// Restaure l'ancien contenu texte du presse-papiers ensuite.
+/// Copies the selection of the foreground application (simulated Ctrl+C)
+/// and returns its text. If nothing was copied, returns the current clipboard text.
+/// The previous clipboard text is restored afterwards.
 pub fn capture_selection() -> Option<String> {
     let mut clip = arboard::Clipboard::new().ok()?;
     let previous = clip.get_text().ok();
     let seq_before = unsafe { GetClipboardSequenceNumber() };
 
     let mut inputs: Vec<INPUT> = Vec::new();
-    // Relâche les modificateurs encore enfoncés (sinon on enverrait Ctrl+Alt+C).
+    // Release modifiers that are still held (otherwise we would send Ctrl+Alt+C).
     let alt_or_win = [VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN]
         .iter()
         .any(|&k| is_down(k));
     if alt_or_win {
-        // Touche « masque » pour éviter l'ouverture du menu (Alt) ou du menu Démarrer (Win).
+        // "Mask" key so releasing Alt does not open the menu bar, or Win the Start menu.
         inputs.push(key_input(0xE8, false));
         inputs.push(key_input(0xE8, true));
     }
@@ -78,7 +78,7 @@ pub fn capture_selection() -> Option<String> {
         );
     }
 
-    // Attend que l'application ait rempli le presse-papiers (max ~350 ms).
+    // Wait for the application to fill the clipboard (~350 ms max).
     let start = Instant::now();
     let mut changed = false;
     while start.elapsed() < Duration::from_millis(350) {
@@ -107,7 +107,7 @@ pub fn cursor_pos() -> (i32, i32) {
     (p.x, p.y)
 }
 
-/// Zone de travail (sans la barre des tâches) de l'écran contenant ce point.
+/// Work area (excluding the taskbar) of the monitor containing this point.
 pub fn work_area_at(x: i32, y: i32) -> RECT {
     unsafe {
         let mon = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
@@ -129,7 +129,7 @@ fn set_dwm_i32(hwnd: HWND, attr: i32, value: i32) -> bool {
     }
 }
 
-/// Vrai si Windows est en thème sombre pour les applications.
+/// True if Windows uses the dark theme for applications.
 pub fn system_dark_mode() -> bool {
     unsafe {
         let key = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
@@ -149,8 +149,9 @@ pub fn system_dark_mode() -> bool {
     }
 }
 
-/// Style de la fenêtre popup : coins arrondis Windows 11, absente de la barre des tâches,
-/// et fond Acrylic (flou translucide) si `backdrop` est vrai. Renvoie vrai s'il a pu être activé.
+/// Styles the popup window: Windows 11 rounded corners, hidden from the taskbar,
+/// and an Acrylic (blurred, translucent) backdrop if `backdrop` is true.
+/// Returns true if the backdrop could be enabled.
 pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
     use windows_sys::Win32::UI::Controls::MARGINS;
     let hwnd = hwnd as HWND;
@@ -162,8 +163,8 @@ pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
             GWL_EXSTYLE,
             (ex | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize),
         );
-        // Sans ces styles, DWM ne dessine pas de boutons de légende (✕) par-dessus le contenu
-        // une fois le cadre étendu à toute la fenêtre.
+        // Without these styles, DWM does not draw caption buttons over the content
+        // once the frame is extended to the whole window.
         let st = GetWindowLongPtrW(hwnd, GWL_STYLE);
         let strip = (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
         if st & strip != 0 {
@@ -182,18 +183,18 @@ pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
         if !backdrop {
             return false;
         }
-        // Teinte sombre ou claire du fond, selon le thème de Windows.
+        // Dark or light backdrop tint, following the Windows theme.
         set_dwm_i32(
             hwnd,
             DWMWA_USE_IMMERSIVE_DARK_MODE,
             system_dark_mode() as i32,
         );
-        // Fond système disponible seulement à partir de Windows 11 22H2 : sinon l'appel échoue.
+        // System backdrops exist only from Windows 11 22H2: on older systems this call fails.
         if !set_dwm_i32(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW) {
             return false;
         }
-        // Étend le cadre DWM sur toute la fenêtre : les pixels transparents
-        // dessinés par Slint laissent alors voir le fond Acrylic.
+        // Extend the DWM frame to the whole window: transparent pixels
+        // drawn by Slint then show the Acrylic backdrop.
         let margins = MARGINS {
             cxLeftWidth: -1,
             cxRightWidth: -1,
@@ -210,7 +211,7 @@ pub fn bring_to_front(hwnd: isize) {
     }
 }
 
-/// Vrai si la fenêtre au premier plan appartient à notre processus.
+/// True if the foreground window belongs to this process.
 pub fn foreground_is_ours() -> bool {
     unsafe {
         let fg = GetForegroundWindow();
@@ -223,7 +224,7 @@ pub fn foreground_is_ours() -> bool {
     }
 }
 
-/// Empêche deux instances de tourner en même temps.
+/// Prevents two instances from running at the same time.
 pub fn single_instance() -> bool {
     unsafe {
         let name = wide("Local\\Glose-single-instance");
@@ -265,11 +266,11 @@ pub fn cred_write(secret: &str) -> bool {
     }
 }
 
-// ---------------------------------------------------------------- instance unique
+// ---------------------------------------------------------------- single instance
 
 const SHOW_EVENT: &str = "Local\\Glose-show-popup";
 
-/// Demande à l'instance déjà lancée d'afficher son popup.
+/// Asks the already running instance to show its popup.
 pub fn signal_existing_instance() {
     unsafe {
         let name = wide(SHOW_EVENT);
@@ -281,7 +282,7 @@ pub fn signal_existing_instance() {
     }
 }
 
-/// Appelle `on_signal` (depuis un thread) chaque fois qu'une autre instance est lancée.
+/// Calls `on_signal` (from a background thread) each time another instance is launched.
 pub fn listen_for_other_instances(on_signal: impl Fn() + Send + 'static) {
     let name = wide(SHOW_EVENT);
     let h = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) } as usize;
@@ -299,7 +300,7 @@ pub fn listen_for_other_instances(on_signal: impl Fn() + Send + 'static) {
     });
 }
 
-// ---------------------------------------------------------------- démarrage automatique
+// ---------------------------------------------------------------- autostart
 
 use windows_sys::Win32::System::Registry::*;
 

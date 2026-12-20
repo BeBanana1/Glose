@@ -8,7 +8,7 @@ Glose is a lightweight DeepL client for Windows 11, written in Rust with the [Sl
 
 Goals, in order of priority:
 
-1. **Fast and light.** Instant popup, ~30 MB of RAM when idle, no background work when hidden.
+1. **Fast and light.** Instant popup, a few MB of private memory when idle, no background work when hidden.
 2. **Native Windows 11 feel.** Fluent style, rounded corners, Acrylic backdrop, light and dark themes.
 3. **Simple.** One window, one job. Features that turn Glose into a full translation suite are out of scope.
 
@@ -21,7 +21,7 @@ Goals, in order of priority:
 - documentation: README, this file, any other Markdown;
 - commit messages, branch names, issues and pull requests.
 
-Some files still contain French from the first prototype. Translate any French text you touch; do not add new French text.
+The first commit message predates this rule and is in French; published history is not rewritten for it.
 
 ## Repository layout
 
@@ -62,7 +62,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 
 ## Performance budget
 
-- Idle RAM must stay around 30 MB. Measure with Task Manager or `tasklist` before and after any change that adds a dependency, a renderer feature or a background task.
+- Idle **private memory** must stay under 15 MB (about 7 MB today). Measure it before and after any change that adds a dependency, a renderer feature or a background task, with Task Manager's "Memory" column or `(Get-Process Glose).PrivateMemorySize64`. The working set shown by `tasklist` (about 50 MB) is mostly shared system libraries and is not the budget.
 - Use Slint's **software renderer**. The OpenGL/Skia renderers load GPU drivers and cost 100+ MB.
 - No webviews, no async runtime (`tokio`), no new background threads or timers that run while the popup is hidden.
 - Every new dependency must be justified. Prefer the standard library, `windows-sys` or a few lines of code over a crate. Disable default features you do not need.
@@ -117,4 +117,4 @@ There are no automated tests for the Win32 and UI behavior yet. After a change t
 8. Changing the hotkey works, and a hotkey already used by another app is rejected with a message.
 9. The autostart option adds and removes the `Glose` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 10. The UI looks right in both light and dark Windows themes, with the Acrylic backdrop on Windows 11.
-11. Idle RAM is still around 30 MB.
+11. Idle private memory is still under 15 MB.

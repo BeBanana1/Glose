@@ -1,74 +1,76 @@
 # Glose
 
-Client [DeepL](https://www.deepl.com/) léger pour Windows 11, écrit en Rust avec [Slint](https://slint.dev/).
+A lightweight [DeepL](https://www.deepl.com/) client for Windows 11, written in Rust with [Slint](https://slint.dev/).
 
-Glose reste discret dans la zone de notification. Sélectionne du texte n'importe où, appuie sur un raccourci, et la traduction apparaît dans un petit popup à côté du curseur.
+Glose sits quietly in the notification area. Select text anywhere, press a hotkey, and the translation appears in a small popup next to the cursor.
 
-> Glose n'est pas un produit officiel de DeepL. Il utilise l'[API DeepL](https://developers.deepl.com/) avec ta propre clé.
+> Glose is not an official DeepL product. It uses the [DeepL API](https://developers.deepl.com/) with your own key.
 
-## Fonctionnalités
+## Features
 
-- **Traduction de la sélection** avec un raccourci global (Ctrl+Alt+D par défaut, modifiable).
-- **Traduction en direct** pendant que tu modifies le texte source.
-- **Langue de secours** : si le texte est déjà dans la langue cible, il est traduit vers une autre langue (par exemple FR → EN et EN → FR).
-- **26 langues cibles**, bouton pour inverser le sens, bouton pour copier le résultat.
-- **Interface Windows 11** : thème Fluent clair ou sombre, coins arrondis, fond Acrylic translucide.
-- **Léger** : environ 30 Mo de RAM au repos, popup pré-chargé pour une ouverture instantanée, connexion HTTPS réutilisée.
-- **Lancement au démarrage de Windows** (option).
-- **Clé API stockée de façon sûre** dans le Gestionnaire d'identification Windows.
+- **Translate the selection** with a global hotkey (Ctrl+Alt+D by default, configurable).
+- **Live translation** while you edit the source text.
+- **Fallback language**: when the text is already in the target language, it is translated to another one (for example FR → EN and EN → FR).
+- **26 target languages**, a button to swap the direction and a button to copy the result.
+- **Windows 11 look**: Fluent light and dark themes, rounded corners, translucent Acrylic backdrop.
+- **Lightweight**: a few MB of private memory when idle, a pre-loaded popup that opens instantly, a reused HTTPS connection.
+- **Start with Windows** (optional).
+- **API key stored safely** in Windows Credential Manager.
 
-## Prérequis
+## Requirements
 
-- Windows 11 (fonctionne aussi sur Windows 10, sans le fond translucide).
-- Une clé API DeepL. L'offre **API Free** (gratuite, avec un quota mensuel de caractères) suffit pour un usage personnel. Elle est distincte de l'abonnement DeepL Pro grand public : crée-la sur [deepl.com/pro-api](https://www.deepl.com/pro-api).
+- Windows 11 (Windows 10 works too, without the translucent backdrop).
+- A DeepL API key. The **DeepL API Free** plan (free, with a monthly character quota) is enough for personal use. It is separate from the consumer DeepL Pro subscription: create one at [deepl.com/pro-api](https://www.deepl.com/pro-api).
 
-## Utilisation
+## Usage
 
-1. Lance `Glose.exe`. Au premier lancement, les paramètres s'ouvrent : colle ta clé API et clique sur **Enregistrer**.
-2. Sélectionne du texte dans n'importe quelle application, puis appuie sur **Ctrl+Alt+D**.
-3. Le popup s'ouvre près du curseur avec la traduction. Tu peux modifier le texte source, changer de langue ou copier le résultat.
-4. **Échap** ou un clic ailleurs ferme le popup, sauf s'il est épinglé (📌).
+1. Run `Glose.exe`. On first launch the settings open: paste your API key and click **Save**.
+2. Select text in any application, then press **Ctrl+Alt+D**.
+3. The popup opens next to the cursor with the translation. You can edit the source text, change the language or copy the result.
+4. **Escape** or clicking elsewhere closes the popup, unless it is pinned.
 
-Si rien n'est sélectionné, Glose traduit le contenu du presse-papiers. Relancer `Glose.exe` alors qu'il tourne déjà réaffiche simplement le popup. Clic gauche sur l'icône de la zone de notification pour l'ouvrir, clic droit pour le menu (paramètres, quitter).
+If nothing is selected, Glose translates the clipboard content. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
 
-### Paramètres
+### Settings
 
-- **Clé API DeepL** : les clés gratuites finissent par `:fx` et sont détectées automatiquement.
-- **Langue de secours** : utilisée quand le texte est déjà dans la langue cible.
-- **Raccourci** : clique dessus puis appuie sur la nouvelle combinaison (Ctrl, Alt ou Win + lettre, chiffre, Espace ou F1-F12). Échap annule. Attention, sur un clavier AZERTY, AltGr équivaut à Ctrl+Alt.
-- **Lancer au démarrage de Windows** : Glose démarre alors caché dans la zone de notification.
+- **DeepL API key**: free keys end with `:fx` and are detected automatically.
+- **Fallback language**: used when the text is already in the target language.
+- **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Note that on AZERTY keyboards AltGr is the same as Ctrl+Alt.
+- **Start Glose with Windows**: Glose then starts hidden in the notification area.
 
-### Où sont stockées les données
+### Where data is stored
 
-| Donnée | Emplacement |
+| Data | Location |
 |---|---|
-| Clé API | Gestionnaire d'identification Windows, entrée `Glose/DeepL-API-Key` |
-| Langues et raccourci | `%APPDATA%\Glose\config.json` |
-| Démarrage automatique | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valeur `Glose` |
+| API key | Windows Credential Manager, entry `Glose/DeepL-API-Key` |
+| Languages and hotkey | `%APPDATA%\Glose\config.json` |
+| Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Glose` |
 
-## Compilation
+## Building
 
-Il faut [Rust](https://rustup.rs/) (toolchain MSVC) et les outils de compilation C++ de Visual Studio.
+You need [Rust](https://rustup.rs/) (MSVC toolchain) and the Visual Studio C++ build tools.
 
 ```powershell
 cargo build --release
 ```
 
-L'exécutable est produit dans `target\release\glose.exe`.
+The executable is written to `target\release\glose.exe`.
 
-Si le chemin du projet est très long, le linker peut échouer avec l'erreur `LNK1104`. Dans ce cas, pointe `CARGO_TARGET_DIR` vers un dossier au chemin court.
+If the project path is very long, linking can fail with `LNK1104`. In that case, point `CARGO_TARGET_DIR` to a folder with a short path.
 
-## Structure du code
+## Code layout
 
-| Fichier | Rôle |
+| File | Role |
 |---|---|
-| `ui/app.slint` | L'interface : vue traduction et vue paramètres |
-| `src/main.rs` | Zone de notification, raccourci global, logique du popup, thread réseau |
-| `src/deepl.rs` | Client de l'API DeepL |
-| `src/win.rs` | Utilitaires Win32 : copie de la sélection, position, fond Acrylic, identifiants, démarrage automatique |
+| `ui/app.slint` | The UI: translation view and settings view |
+| `src/main.rs` | Notification area icon, global hotkey, popup logic, network thread |
+| `src/deepl.rs` | DeepL API client |
+| `src/win.rs` | Win32 helpers: selection capture, positioning, Acrylic backdrop, credentials, autostart |
 
-## Licence
+Contribution rules (for humans and AI agents) are in [AGENTS.md](AGENTS.md).
 
-Le code de Glose est sous licence [MIT](LICENSE).
+## License
 
-Glose utilise [Slint](https://slint.dev/), distribué sous sa propre licence (GPLv3, licence Royalty-free ou licence commerciale). Si tu distribues Glose, vérifie que ton usage respecte la licence de Slint que tu choisis.
+Glose's code is released under the [MIT license](LICENSE).
+
+Glose uses [Slint](https://slint.dev/), which is distributed under its own license (GPLv3, royalty-free license or commercial license). If you distribute Glose, make sure your use complies with the Slint license you choose.
