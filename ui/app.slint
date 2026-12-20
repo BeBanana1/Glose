@@ -75,7 +75,8 @@ export component AppWindow inherits Window {
     callback settings-opened();
     callback swap-languages();
     callback recording-changed(bool);
-    callback hotkey-recorded(string, bool, bool, bool, bool) -> bool;
+    // Reads the keys being pressed; returns true once a hotkey is saved.
+    callback hotkey-recorded() -> bool;
 
     public function focus-source() {
         source-edit.focus();
@@ -354,8 +355,7 @@ export component AppWindow inherits Window {
                                         || event.text == Key.Meta || event.text == Key.MetaR) {
                                         return accept;
                                     }
-                                    if (root.hotkey-recorded(event.text, event.modifiers.control, event.modifiers.alt,
-                                            event.modifiers.shift, event.modifiers.meta)) {
+                                    if (root.hotkey-recorded()) {
                                         root.recording = false;
                                     }
                                     accept

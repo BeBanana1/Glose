@@ -50,24 +50,85 @@ fn is_down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-/// Name of the letter, digit, F1-F12 or Space key that is down ("D", "1", "F5", "Space"),
-/// as the hotkey registration understands it. It comes from the physical key, so it does
-/// not depend on what the key types: on AZERTY, Ctrl+Alt+E types "€" and the digit keys
-/// type "&", "é"... Reads the key state of the message being handled: call it from a
-/// key event of the UI thread.
-pub fn pressed_key_name() -> Option<String> {
+/// Keys of a hotkey being recorded.
+pub struct PressedHotkey {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub win: bool,
+    /// "D", "1", "F5" or "Space", as the hotkey registration understands it.
+    pub key: String,
+    /// Character that Ctrl+Alt with this key types on the current keyboard layout, as
+    /// Windows treats Ctrl+Alt as AltGr. A hotkey on it would block typing that character.
+    pub altgr_char: Option<char>,
+}
+
+/// Reads the hotkey being typed from the physical keys, so it does not depend on what they
+/// type: on Swiss or AZERTY keyboards Ctrl+Alt+E types "€" and the digit keys type "&",
+/// "é"... Uses the key state of the message being handled: call it from a key event of
+/// the UI thread. None if the key is not a letter, digit, F1-F12 or Space.
+pub fn pressed_hotkey() -> Option<PressedHotkey> {
     let down = |vk: u16| unsafe { GetKeyState(i32::from(vk)) } < 0;
-    let letters_digits =
-        (u16::from(b'A')..=u16::from(b'Z')).chain(u16::from(b'0')..=u16::from(b'9'));
-    for vk in letters_digits {
-        if down(vk) {
-            return char::from_u32(vk.into()).map(String::from);
-        }
+    let vk = (u16::from(b'A')..=u16::from(b'Z'))
+        .chain(u16::from(b'0')..=u16::from(b'9'))
+        .chain(VK_F1..=VK_F12)
+        .chain([VK_SPACE])
+        .find(|&vk| down(vk))?;
+    let key = match vk {
+        VK_SPACE => "Space".to_string(),
+        VK_F1..=VK_F12 => format!("F{}", vk - VK_F1 + 1),
+        _ => char::from_u32(vk.into())?.to_string(),
+    };
+    let (ctrl, alt, shift) = (down(VK_CONTROL), down(VK_MENU), down(VK_SHIFT));
+    let win = down(VK_LWIN) || down(VK_RWIN);
+    let altgr_char = if ctrl && alt && !win {
+        altgr_char(vk, shift)
+    } else {
+        None
+    };
+    Some(PressedHotkey {
+        ctrl,
+        alt,
+        shift,
+        win,
+        key,
+        altgr_char,
+    })
+}
+
+/// Character typed by `vk` with Ctrl+Alt (and Shift if `shift`) on the keyboard layout
+/// of this thread, if any.
+fn altgr_char(vk: u16, shift: bool) -> Option<char> {
+    let mut state = [0u8; 256];
+    for k in [VK_CONTROL, VK_MENU, vk] {
+        state[usize::from(k)] = 0x80;
     }
-    if let Some(i) = (0..12).find(|&i| down(VK_F1 + i)) {
-        return Some(format!("F{}", i + 1));
+    if shift {
+        state[usize::from(VK_SHIFT)] = 0x80;
     }
-    down(VK_SPACE).then(|| "Space".to_string())
+    let mut buf = [0u16; 8];
+    // Flag 4: leave the keyboard state, such as a pending dead key, unchanged.
+    let n = unsafe {
+        let layout = GetKeyboardLayout(0);
+        let scan = MapVirtualKeyExW(vk.into(), MAPVK_VK_TO_VSC, layout);
+        ToUnicodeEx(
+            vk.into(),
+            scan,
+            state.as_ptr(),
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+            4,
+            layout,
+        )
+    };
+    // A negative count is a dead key, which types a character too.
+    if n == 0 {
+        return None;
+    }
+    char::decode_utf16(buf)
+        .next()?
+        .ok()
+        .filter(|c| !c.is_control())
 }
 
 /// Window classes of terminals where Ctrl+C stops the running program when nothing

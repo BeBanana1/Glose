@@ -25,41 +25,6 @@ fn default_hotkey() -> String {
     DEFAULT_HOTKEY.to_string()
 }
 
-/// Display name of a Slint key ("d" -> "D", F1-F12, Space), or None if unsupported.
-fn key_name(text: &str) -> Option<String> {
-    use slint::platform::Key;
-    let c = text.chars().next()?;
-    if text.chars().count() != 1 {
-        return None;
-    }
-    if c.is_ascii_alphanumeric() {
-        return Some(c.to_ascii_uppercase().to_string());
-    }
-    if c == ' ' {
-        return Some("Space".into());
-    }
-    let fkeys = [
-        Key::F1,
-        Key::F2,
-        Key::F3,
-        Key::F4,
-        Key::F5,
-        Key::F6,
-        Key::F7,
-        Key::F8,
-        Key::F9,
-        Key::F10,
-        Key::F11,
-        Key::F12,
-    ];
-    for (i, k) in fkeys.into_iter().enumerate() {
-        if char::from(k) == c {
-            return Some(format!("F{}", i + 1));
-        }
-    }
-    None
-}
-
 /// "Ctrl+Alt+D" -> HotKey.
 /// Also accepts the French labels ("Maj", "Espace") written by older versions.
 fn parse_hotkey(s: &str) -> Option<HotKey> {
@@ -956,33 +921,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let weak = Rc::downgrade(&state);
-    app.on_hotkey_recorded(move |text, ctrl, alt, shift, meta| {
+    app.on_hotkey_recorded(move || {
         let Some(st) = weak.upgrade() else {
             return false;
         };
-        // The typed text depends on the keyboard layout: prefer the physical key.
-        let Some(key) = win::pressed_key_name().or_else(|| key_name(&text)) else {
+        // Read from the physical keys: the typed text, and the modifiers Slint reports,
+        // depend on the keyboard layout (AltGr).
+        let Some(pressed) = win::pressed_hotkey() else {
             st.app
                 .set_hotkey_error("Unsupported key (letter, digit, Space or F1-F12)".into());
             return false;
         };
         let mut parts = Vec::new();
-        if ctrl {
-            parts.push("Ctrl".to_string());
+        if pressed.ctrl {
+            parts.push("Ctrl");
         }
-        if alt {
-            parts.push("Alt".to_string());
+        if pressed.alt {
+            parts.push("Alt");
         }
-        if shift {
-            parts.push("Shift".to_string());
+        if pressed.shift {
+            parts.push("Shift");
         }
-        if meta {
-            parts.push("Win".to_string());
+        if pressed.win {
+            parts.push("Win");
         }
-        parts.push(key);
+        parts.push(&pressed.key);
         let label = parts.join("+");
+        if let Some(c) = pressed.altgr_char {
+            st.app
+                .set_hotkey_error(format!("{label} types \"{c}\" on this keyboard").into());
+            return false;
+        }
         // The old hotkey was released when recording started: register it again
-        // so that apply_hotkey can restore it on failure.
+        // so that register_hotkey can restore it on failure.
         if let Some(hk) = st.current_hotkey.get() {
             let _ = st.hotkeys.register(hk);
         }
