@@ -9,6 +9,7 @@ use windows_sys::Win32::Security::Credentials::*;
 use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 fn wide(s: &str) -> Vec<u16> {
@@ -149,6 +150,51 @@ pub fn system_dark_mode() -> bool {
     }
 }
 
+const POPUP_SUBCLASS_ID: usize = 0x676C6F73; // "glos"
+
+/// No caption, system menu or caption buttons on the popup.
+fn filter_style(style: u32) -> u32 {
+    style & !(WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
+}
+
+/// Tool window: hidden from the taskbar and from Alt+Tab.
+fn filter_ex_style(ex: u32) -> u32 {
+    (ex | WS_EX_TOOLWINDOW) & !WS_EX_APPWINDOW
+}
+
+unsafe extern "system" fn popup_subclass(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_STYLECHANGING => {
+                let change = &mut *(lparam as *mut STYLESTRUCT);
+                if wparam as i32 == GWL_STYLE {
+                    change.styleNew = filter_style(change.styleNew);
+                } else if wparam as i32 == GWL_EXSTYLE {
+                    change.styleNew = filter_ex_style(change.styleNew);
+                }
+            }
+            // The popup has no non-client area, but DefWindowProc still paints a title bar
+            // straight into the window on activation. Slint only repaints the regions it
+            // changed, so that title bar would stay on top of the content.
+            // lParam = -1 keeps the activation logic and skips the non-client repaint.
+            WM_NCACTIVATE => return DefSubclassProc(hwnd, msg, wparam, -1),
+            WM_NCPAINT => return 0,
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(hwnd, Some(popup_subclass), POPUP_SUBCLASS_ID);
+            }
+            _ => {}
+        }
+        DefSubclassProc(hwnd, msg, wparam, lparam)
+    }
+}
+
 /// Styles the popup window: Windows 11 rounded corners, hidden from the taskbar,
 /// and an Acrylic (blurred, translucent) backdrop if `backdrop` is true.
 /// Returns true if the backdrop could be enabled.
@@ -157,18 +203,17 @@ pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
     let hwnd = hwnd as HWND;
     unsafe {
         set_dwm_i32(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND);
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        SetWindowLongPtrW(
-            hwnd,
-            GWL_EXSTYLE,
-            (ex | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize),
-        );
-        // Without these styles, DWM does not draw caption buttons over the content
-        // once the frame is extended to the whole window.
-        let st = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        let strip = (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
-        if st & strip != 0 {
-            SetWindowLongPtrW(hwnd, GWL_STYLE, st & !strip);
+
+        // winit gives frameless windows a caption and a system menu, and re-applies its
+        // styles every time the window is shown or hidden. With the DWM frame extended
+        // over the whole window, Windows would then draw a title bar and caption buttons
+        // on top of the content. A subclass filters those styles out on every change.
+        SetWindowSubclass(hwnd, Some(popup_subclass), POPUP_SUBCLASS_ID, 0);
+        let st = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if st != filter_style(st) || ex != filter_ex_style(ex) {
+            SetWindowLongW(hwnd, GWL_STYLE, filter_style(st) as i32);
+            SetWindowLongW(hwnd, GWL_EXSTYLE, filter_ex_style(ex) as i32);
             SetWindowPos(
                 hwnd,
                 std::ptr::null_mut(),
