@@ -118,3 +118,4 @@ There are no automated tests for the Win32 and UI behavior yet. After a change t
 9. The autostart option adds and removes the `Glose` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 10. The UI looks right in both light and dark Windows themes, with the Acrylic backdrop on Windows 11.
 11. Idle private memory is still under 15 MB.
+12. In Windows Terminal, pressing the hotkey with nothing selected while a command runs does not stop it.

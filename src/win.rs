@@ -17,13 +17,18 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn key_input(vk: u16, up: bool) -> INPUT {
+    let mut flags = if up { KEYEVENTF_KEYUP } else { 0 };
+    // Insert is an extended key: without the flag it reads as the numeric keypad's Ins.
+    if vk == VK_INSERT {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: vk,
                 wScan: 0,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { 0 },
+                dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
             },
@@ -35,9 +40,26 @@ fn is_down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-/// Copies the selection of the foreground application (simulated Ctrl+C)
-/// and returns its text. If nothing was copied, returns the current clipboard text.
-/// The previous clipboard text is restored afterwards.
+/// Window classes of terminals where Ctrl+C stops the running program when nothing
+/// is selected: Windows Terminal, the classic console and mintty (Git Bash, MSYS2).
+/// They all copy the selection with Ctrl+Insert, which never sends an interrupt.
+const TERMINAL_CLASSES: &[&str] = &[
+    "CASCADIA_HOSTING_WINDOW_CLASS",
+    "ConsoleWindowClass",
+    "mintty",
+];
+
+/// True if the foreground window is one of `TERMINAL_CLASSES`.
+fn foreground_is_terminal() -> bool {
+    let mut buf = [0u16; 64];
+    let len = unsafe { GetClassNameW(GetForegroundWindow(), buf.as_mut_ptr(), buf.len() as i32) };
+    let class = String::from_utf16_lossy(&buf[..usize::try_from(len).unwrap_or(0)]);
+    TERMINAL_CLASSES.contains(&class.as_str())
+}
+
+/// Copies the selection of the foreground application (simulated Ctrl+C, or Ctrl+Insert
+/// in terminals) and returns its text. If nothing was copied, returns the current
+/// clipboard text. The previous clipboard text is restored afterwards.
 pub fn capture_selection() -> Option<String> {
     let mut clip = arboard::Clipboard::new().ok()?;
     let previous = clip.get_text().ok();
@@ -67,9 +89,14 @@ pub fn capture_selection() -> Option<String> {
             inputs.push(key_input(k, true));
         }
     }
+    let copy_key = if foreground_is_terminal() {
+        VK_INSERT
+    } else {
+        u16::from(b'C')
+    };
     inputs.push(key_input(VK_CONTROL, false));
-    inputs.push(key_input(u16::from(b'C'), false));
-    inputs.push(key_input(u16::from(b'C'), true));
+    inputs.push(key_input(copy_key, false));
+    inputs.push(key_input(copy_key, true));
     inputs.push(key_input(VK_CONTROL, true));
     unsafe {
         SendInput(

@@ -30,7 +30,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 3. The popup opens next to the cursor with the translation. You can edit the source text, change the source or target language, or copy the result. Each new opening starts from the default languages.
 4. **Escape** or clicking elsewhere closes the popup, unless it is pinned.
 
-If nothing is selected, Glose translates the clipboard content. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
+If nothing is selected, Glose translates the clipboard content. In Windows Terminal, the console and Git Bash, Glose copies with Ctrl+Insert instead of Ctrl+C, so pressing the hotkey never stops a running command. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
 
 ### Settings
 
