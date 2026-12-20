@@ -10,7 +10,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 
 - **Translate the selection** with a global hotkey (Ctrl+Alt+D by default, configurable).
 - **Live translation** while you edit the source text.
-- **Fallback language**: when the text is already in the target language, it is translated to another one (for example FR → EN and EN → FR).
+- **Fallback language**: when the text is already in the target language, the target switches to another one set in the settings (for example FR → EN and EN → FR).
 - **Source and target language** picked in the popup (the source can be detected automatically), with defaults set in the settings.
 - **26 target languages**, a button to swap the direction and a button to copy the result.
 - **Windows 11 look**: Fluent light and dark themes, rounded corners, translucent Acrylic backdrop.
@@ -36,7 +36,7 @@ If nothing is selected, Glose translates the clipboard content. Launching `Glose
 
 - **DeepL API key**: free keys end with `:fx` and are detected automatically.
 - **Default languages**: the source (or *Detect language*) and target selected each time the popup opens.
-- **Fallback language**: used when the text is already in the target language.
+- **Fallback language**: the target the popup switches to when the text is already in the target language. Text in the fallback language switches back to the default target.
 - **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Note that on AZERTY keyboards AltGr is the same as Ctrl+Alt.
 - **Start Glose with Windows**: Glose then starts hidden in the notification area.
 

@@ -329,6 +329,7 @@ struct Outcome {
 }
 
 /// Translates to `target`, or to `secondary` when the text is already in the target language.
+/// Variants of one language (EN-US, EN-GB) count as the same language.
 fn translate_with_fallback(
     client: &deepl::DeepL,
     text: &str,
@@ -347,7 +348,7 @@ fn translate_with_fallback(
     if source.is_empty() {
         let t = client.translate(text, None, target)?;
         // Text already in the target language: switch to the fallback language.
-        if same(&t.detected, target) && secondary != target {
+        if same(&t.detected, target) && !same(secondary, target) {
             let t2 = client.translate(text, None, secondary)?;
             return Ok(outcome(t2, secondary));
         }
@@ -497,13 +498,24 @@ impl State {
             return;
         }
         let seq = self.latest.fetch_add(1, Ordering::SeqCst) + 1;
+        let target = target_code(self.app.get_target_index());
+        // The default target and the fallback language take turns: once the popup has
+        // switched to the fallback, text in that language goes back to the default target.
+        let secondary = {
+            let cfg = self.config.borrow();
+            if lang_base(target).eq_ignore_ascii_case(lang_base(&cfg.secondary)) {
+                cfg.target.clone()
+            } else {
+                cfg.secondary.clone()
+            }
+        };
         self.app.set_busy(true);
         let _ = self.jobs.send(Job::Translate {
             seq,
             text,
             source,
-            target: target_code(self.app.get_target_index()).to_string(),
-            secondary: self.config.borrow().secondary.clone(),
+            target: target.to_string(),
+            secondary,
         });
     }
 
@@ -519,8 +531,10 @@ impl State {
                     self.set_detected(Some(&o.detected));
                 }
                 let status = if o.fallback {
+                    // Show the language actually used in the target selector.
+                    app.set_target_index(lang_index(&o.lang) as i32);
                     format!(
-                        "Already in {} → translated to {}",
+                        "Already in {} → switched to {}",
                         detected_name(&o.detected),
                         LANGS[lang_index(&o.lang)].1
                     )
