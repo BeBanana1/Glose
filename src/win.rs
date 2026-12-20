@@ -50,6 +50,26 @@ fn is_down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
+/// Name of the letter, digit, F1-F12 or Space key that is down ("D", "1", "F5", "Space"),
+/// as the hotkey registration understands it. It comes from the physical key, so it does
+/// not depend on what the key types: on AZERTY, Ctrl+Alt+E types "€" and the digit keys
+/// type "&", "é"... Reads the key state of the message being handled: call it from a
+/// key event of the UI thread.
+pub fn pressed_key_name() -> Option<String> {
+    let down = |vk: u16| unsafe { GetKeyState(i32::from(vk)) } < 0;
+    let letters_digits =
+        (u16::from(b'A')..=u16::from(b'Z')).chain(u16::from(b'0')..=u16::from(b'9'));
+    for vk in letters_digits {
+        if down(vk) {
+            return char::from_u32(vk.into()).map(String::from);
+        }
+    }
+    if let Some(i) = (0..12).find(|&i| down(VK_F1 + i)) {
+        return Some(format!("F{}", i + 1));
+    }
+    down(VK_SPACE).then(|| "Space".to_string())
+}
+
 /// Window classes of terminals where Ctrl+C stops the running program when nothing
 /// is selected: Windows Terminal, the classic console and mintty (Git Bash, MSYS2).
 /// They all copy the selection with Ctrl+Insert, which never sends an interrupt.

@@ -935,7 +935,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some(st) = weak.upgrade() else {
             return false;
         };
-        let Some(key) = key_name(&text) else {
+        // The typed text depends on the keyboard layout: prefer the physical key.
+        let Some(key) = win::pressed_key_name().or_else(|| key_name(&text)) else {
             st.app
                 .set_hotkey_error("Unsupported key (letter, digit, Space or F1-F12)".into());
             return false;
