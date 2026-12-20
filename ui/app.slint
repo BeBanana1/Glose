@@ -37,11 +37,15 @@ export component AppWindow inherits Window {
 
     // --- State shared with Rust ---
     in property <bool> translucent: false;
+    // Target languages, and source languages ("Detect language" first).
+    // The popup's source list can show the detected language in its first row.
     in property <[string]> languages;
+    in property <[string]> source-languages;
+    in property <[string]> popup-source-languages;
+    in-out property <int> source-index: 0;
     in-out property <int> target-index: 0;
     in-out property <string> source-text;
     in property <string> result-text;
-    in property <string> detected-lang;
     in property <bool> busy;
     in property <string> status;
     in property <bool> status-is-error;
@@ -52,6 +56,8 @@ export component AppWindow inherits Window {
     // Settings
     in-out property <bool> settings-open;
     in-out property <string> api-key;
+    in-out property <int> default-source-index: 0;
+    in-out property <int> default-target-index: 0;
     in-out property <int> secondary-index: 1;
     in property <string> usage-text;
     in-out property <bool> autostart;
@@ -60,17 +66,24 @@ export component AppWindow inherits Window {
 
     // --- Callbacks ---
     callback source-edited(string);
-    callback target-changed(int);
+    callback languages-changed();
     callback copy-result();
     callback dismiss();
     callback drag(length, length);
     callback save-settings();
+    callback settings-opened();
     callback swap-languages();
     callback recording-changed(bool);
     callback hotkey-recorded(string, bool, bool, bool, bool) -> bool;
 
     public function focus-source() {
         source-edit.focus();
+    }
+
+    changed settings-open => {
+        if (root.settings-open) {
+            root.settings-opened();
+        }
     }
 
     FocusScope {
@@ -109,36 +122,17 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            Text {
-                                text: "Glose";
-                                font-weight: 700;
-                                font-size: 15px;
-                                vertical-alignment: center;
-                                color: Palette.foreground;
-                            }
-                            Text {
-                                visible: !root.settings-open;
-                                text: root.detected-lang == "" ? "" : root.detected-lang + "  →";
-                                vertical-alignment: center;
-                                color: Palette.foreground.transparentize(0.4);
-                            }
+                        Text {
+                            x: 0;
+                            height: parent.height;
+                            text: "Glose";
+                            font-weight: 700;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
                         }
                     }
 
-                    if !root.settings-open: ComboBox {
-                        width: 170px;
-                        model: root.languages;
-                        current-index <=> root.target-index;
-                        selected => { root.target-changed(self.current-index); }
-                    }
-                    if !root.settings-open: IconButton {
-                        icon: "\u{E8AB}";
-                        tooltip: "Swap languages";
-                        clicked => { root.swap-languages(); }
-                    }
                     IconButton {
                         icon: root.pinned ? "\u{E840}" : "\u{E718}";
                         active: root.pinned;
@@ -160,6 +154,28 @@ export component AppWindow inherits Window {
                 // ---------- Translation view ----------
                 Rectangle { visible: !root.settings-open; VerticalLayout {
                     spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.popup-source-languages;
+                            current-index <=> root.source-index;
+                            selected => { root.languages-changed(); }
+                        }
+                        IconButton {
+                            y: (parent.height - self.height) / 2;
+                            icon: "\u{E8AB}";
+                            tooltip: "Swap languages";
+                            clicked => { root.swap-languages(); }
+                        }
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.languages;
+                            current-index <=> root.target-index;
+                            selected => { root.languages-changed(); }
+                        }
+                    }
 
                     source-edit := TextEdit {
                         vertical-stretch: 1;
@@ -232,6 +248,33 @@ export component AppWindow inherits Window {
                         color: Palette.foreground.transparentize(0.45);
                     }
 
+                    Text {
+                        text: "Default languages";
+                        font-weight: 600;
+                        color: Palette.foreground;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.source-languages;
+                            current-index <=> root.default-source-index;
+                        }
+                        Text {
+                            text: "\u{E72A}";
+                            font-family: "Segoe Fluent Icons";
+                            width: 28px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: Palette.foreground.transparentize(0.45);
+                        }
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: root.languages;
+                            current-index <=> root.default-target-index;
+                        }
+                    }
+
                     HorizontalLayout {
                         spacing: 12px;
                         padding-top: 4px;
@@ -241,8 +284,9 @@ export component AppWindow inherits Window {
                             spacing: 2px;
                             Text { text: "Fallback language"; font-weight: 600; color: Palette.foreground; }
                             Text {
-                                text: "Used when the text is already in the target language";
+                                text: "If the text is already in the target language";
                                 font-size: 12px;
+                                overflow: elide;
                                 color: Palette.foreground.transparentize(0.45);
                             }
                         }

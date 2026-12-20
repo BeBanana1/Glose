@@ -192,6 +192,62 @@ fn lang_index(code: &str) -> usize {
     LANGS.iter().position(|(c, _)| *c == code).unwrap_or(0)
 }
 
+/// DeepL code of the target language at a combo box index.
+fn target_code(index: i32) -> &'static str {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| LANGS.get(i))
+        .map_or(LANGS[0].0, |(c, _)| c)
+}
+
+/// Target index for a base language code, preferring `preferred` when it is
+/// a variant of that language ("EN" + "EN-GB" -> EN-GB, otherwise the first one).
+fn target_index_for(base: &str, preferred: &str) -> Option<usize> {
+    if lang_base(preferred).eq_ignore_ascii_case(base) {
+        return Some(lang_index(preferred));
+    }
+    LANGS
+        .iter()
+        .position(|(c, _)| lang_base(c).eq_ignore_ascii_case(base))
+}
+
+/// Source languages accepted by DeepL: the base codes of `LANGS`, without duplicates.
+fn source_codes() -> Vec<&'static str> {
+    let mut codes: Vec<&'static str> = Vec::new();
+    for (c, _) in LANGS {
+        let base = lang_base(c);
+        if !codes.contains(&base) {
+            codes.push(base);
+        }
+    }
+    codes
+}
+
+/// Source combo box index of a code; 0 is "Detect language" (empty code).
+fn source_index(code: &str) -> usize {
+    source_codes()
+        .iter()
+        .position(|c| c.eq_ignore_ascii_case(code))
+        .map_or(0, |i| i + 1)
+}
+
+/// Source code at a combo box index; empty for "Detect language".
+fn source_code(index: i32) -> String {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| i.checked_sub(1))
+        .and_then(|i| source_codes().get(i).copied())
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Source language names for a combo box, with `first` as the "detect" row.
+fn source_model(first: &str) -> ModelRc<SharedString> {
+    let mut names = vec![SharedString::from(first)];
+    names.extend(source_codes().iter().map(|c| detected_name(c).into()));
+    ModelRc::new(VecModel::from(names))
+}
+
 /// Short name of a detected source language ("EN" -> "English").
 fn detected_name(code: &str) -> String {
     let base = lang_base(code).to_uppercase();
@@ -206,7 +262,12 @@ fn detected_name(code: &str) -> String {
 
 #[derive(Serialize, Deserialize, Clone)]
 struct Config {
+    /// Default source language (base code); empty to detect it.
+    #[serde(default)]
+    source: String,
+    /// Default target language.
     target: String,
+    /// Fallback target when the detected language is already the target.
     secondary: String,
     #[serde(default = "default_hotkey")]
     hotkey: String,
@@ -215,6 +276,7 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            source: String::new(),
             target: "FR".into(),
             secondary: "EN-US".into(),
             hotkey: default_hotkey(),
@@ -250,9 +312,59 @@ enum Job {
     Translate {
         seq: u64,
         text: String,
+        /// Base code, or empty to detect it.
+        source: String,
         target: String,
         secondary: String,
     },
+}
+
+struct Outcome {
+    text: String,
+    /// Source language code returned by DeepL, e.g. "FR".
+    detected: String,
+    /// Language of `text`: the target, or the fallback language.
+    lang: String,
+    fallback: bool,
+}
+
+/// Translates to `target`, or to `secondary` when the text is already in the target language.
+fn translate_with_fallback(
+    client: &deepl::DeepL,
+    text: &str,
+    source: &str,
+    target: &str,
+    secondary: &str,
+) -> Result<Outcome, String> {
+    let same = |a: &str, b: &str| lang_base(a).eq_ignore_ascii_case(lang_base(b));
+    let outcome = |t: deepl::Translated, lang: &str| Outcome {
+        text: t.text,
+        detected: t.detected,
+        lang: lang.to_string(),
+        fallback: lang != target,
+    };
+
+    if source.is_empty() {
+        let t = client.translate(text, None, target)?;
+        // Text already in the target language: switch to the fallback language.
+        if same(&t.detected, target) && secondary != target {
+            let t2 = client.translate(text, None, secondary)?;
+            return Ok(outcome(t2, secondary));
+        }
+        return Ok(outcome(t, target));
+    }
+
+    // Chosen source: pick the fallback before asking DeepL.
+    let to = if same(source, target) {
+        secondary
+    } else {
+        target
+    };
+    if same(source, to) {
+        return Err("The source and target languages are the same".into());
+    }
+    let t = client.translate(text, Some(source), to)?;
+    Ok(outcome(t, to))
 }
 
 fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>) {
@@ -289,6 +401,7 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
             Job::Translate {
                 seq,
                 text,
+                source,
                 target,
                 secondary,
             } => {
@@ -298,48 +411,11 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                 let result = if !client.has_key() {
                     Err("Add your DeepL API key in the settings".to_string())
                 } else {
-                    client.translate(&text, &target).and_then(|t| {
-                        // Text already in the target language: switch to the fallback language.
-                        if lang_base(&t.detected).eq_ignore_ascii_case(lang_base(&target))
-                            && secondary != target
-                        {
-                            client
-                                .translate(&text, &secondary)
-                                .map(|t2| (t2, Some(secondary.clone())))
-                        } else {
-                            Ok((t, None))
-                        }
-                    })
+                    translate_with_fallback(&client, &text, &source, &target, &secondary)
                 };
                 last_net = Instant::now();
-                let latest = latest.clone();
-                let _ = ui.upgrade_in_event_loop(move |app| {
-                    if seq != latest.load(Ordering::SeqCst) {
-                        return;
-                    }
-                    app.set_busy(false);
-                    match result {
-                        Ok((t, fallback)) => {
-                            app.set_result_text(t.text.into());
-                            app.set_detected_lang(detected_name(&t.detected).into());
-                            app.set_status_is_error(false);
-                            let status = match fallback {
-                                Some(code) => format!(
-                                    "Already in {} → translated to {}",
-                                    detected_name(&t.detected),
-                                    LANGS[lang_index(&code)].1
-                                ),
-                                None => {
-                                    format!("{} characters", app.get_source_text().chars().count())
-                                }
-                            };
-                            app.set_status(status.into());
-                        }
-                        Err(e) => {
-                            app.set_status_is_error(true);
-                            app.set_status(e.into());
-                        }
-                    }
+                let _ = ui.upgrade_in_event_loop(move |_| {
+                    with_state(|st| st.show_result(seq, result));
                 });
             }
         }
@@ -374,6 +450,10 @@ struct State {
     hotkeys: GlobalHotKeyManager,
     current_hotkey: Cell<Option<HotKey>>,
     open_item: MenuItem,
+    /// First row of the popup's source list ("Detect language" or "French (detected)").
+    detect_row: RefCell<String>,
+    /// (source language, result language) of the translation on screen.
+    last: RefCell<Option<(String, String)>>,
 }
 
 thread_local! {
@@ -402,22 +482,97 @@ impl State {
     fn translate_now(&self) {
         self.debounce.stop();
         let text = self.app.get_source_text().to_string();
+        let source = source_code(self.app.get_source_index());
+        if !source.is_empty() {
+            self.set_detected(None);
+        }
         if text.trim().is_empty() {
+            // Also drops any translation still in flight.
+            self.latest.fetch_add(1, Ordering::SeqCst);
+            self.last.borrow_mut().take();
+            self.set_detected(None);
             self.app.set_result_text("".into());
-            self.app.set_detected_lang("".into());
             self.app.set_status("".into());
             self.app.set_busy(false);
             return;
         }
         let seq = self.latest.fetch_add(1, Ordering::SeqCst) + 1;
-        let cfg = self.config.borrow();
         self.app.set_busy(true);
         let _ = self.jobs.send(Job::Translate {
             seq,
             text,
-            target: cfg.target.clone(),
-            secondary: cfg.secondary.clone(),
+            source,
+            target: target_code(self.app.get_target_index()).to_string(),
+            secondary: self.config.borrow().secondary.clone(),
         });
+    }
+
+    fn show_result(&self, seq: u64, result: Result<Outcome, String>) {
+        if seq != self.latest.load(Ordering::SeqCst) {
+            return;
+        }
+        let app = &self.app;
+        app.set_busy(false);
+        match result {
+            Ok(o) => {
+                if app.get_source_index() == 0 {
+                    self.set_detected(Some(&o.detected));
+                }
+                let status = if o.fallback {
+                    format!(
+                        "Already in {} → translated to {}",
+                        detected_name(&o.detected),
+                        LANGS[lang_index(&o.lang)].1
+                    )
+                } else {
+                    format!("{} characters", app.get_source_text().chars().count())
+                };
+                app.set_result_text(o.text.into());
+                app.set_status_is_error(false);
+                app.set_status(status.into());
+                *self.last.borrow_mut() = Some((o.detected, o.lang));
+            }
+            Err(e) => {
+                app.set_status_is_error(true);
+                app.set_status(e.into());
+            }
+        }
+    }
+
+    /// Shows the detected language in the first row of the popup's source list.
+    fn set_detected(&self, code: Option<&str>) {
+        let label = match code {
+            Some(c) => format!("{} (detected)", detected_name(c)),
+            None => "Detect language".to_string(),
+        };
+        if *self.detect_row.borrow() != label {
+            // ComboBox only refreshes its text when the whole model changes.
+            self.app.set_popup_source_languages(source_model(&label));
+            *self.detect_row.borrow_mut() = label;
+        }
+    }
+
+    /// Selects the default languages in the popup. Returns true if they changed.
+    fn reset_languages(&self) -> bool {
+        let cfg = self.config.borrow();
+        let source = source_index(&cfg.source) as i32;
+        let target = lang_index(&cfg.target) as i32;
+        let changed =
+            self.app.get_source_index() != source || self.app.get_target_index() != target;
+        self.app.set_source_index(source);
+        self.app.set_target_index(target);
+        changed
+    }
+
+    /// Shows the saved settings in the settings view, dropping unsaved edits.
+    fn sync_settings(&self) {
+        let cfg = self.config.borrow();
+        self.app
+            .set_default_source_index(source_index(&cfg.source) as i32);
+        self.app
+            .set_default_target_index(lang_index(&cfg.target) as i32);
+        self.app
+            .set_secondary_index(lang_index(&cfg.secondary) as i32);
     }
 
     fn show_popup(self: &Rc<Self>, text: Option<String>, cursor: (i32, i32)) {
@@ -425,13 +580,18 @@ impl State {
         if !self.has_key.get() {
             app.set_settings_open(true);
         }
+        // Each new opening starts from the default languages.
+        let mut retranslate = !app.window().is_visible() && self.reset_languages();
         if let Some(t) = text {
             let t = t.trim().to_string();
             if !t.is_empty() {
                 app.set_source_text(t.into());
                 app.set_result_text("".into());
-                self.translate_now();
+                retranslate = true;
             }
+        }
+        if retranslate {
+            self.translate_now();
         }
 
         // Place it next to the cursor, without going off screen.
@@ -559,8 +719,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let names: Vec<SharedString> = LANGS.iter().map(|(_, n)| SharedString::from(*n)).collect();
     app.set_languages(ModelRc::new(VecModel::from(names)));
-    app.set_target_index(lang_index(&config.target) as i32);
-    app.set_secondary_index(lang_index(&config.secondary) as i32);
+    app.set_source_languages(source_model("Detect language"));
     app.set_hotkey_text(config.hotkey.clone().into());
 
     // Network worker
@@ -606,7 +765,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hotkeys,
         current_hotkey: Cell::new(None),
         open_item: open_item.clone(),
+        detect_row: RefCell::new(String::new()),
+        last: RefCell::new(None),
     });
+    state.set_detected(None);
+    state.reset_languages();
+    state.sync_settings();
     let hk_label = state.config.borrow().hotkey.clone();
     if state.apply_hotkey(&hk_label).is_err() && state.apply_hotkey(DEFAULT_HOTKEY).is_err() {
         app.set_hotkey_error("Hotkey unavailable: pick another one".into());
@@ -630,29 +794,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let weak = Rc::downgrade(&state);
-    app.on_target_changed(move |idx| {
-        let Some(st) = weak.upgrade() else { return };
-        st.config.borrow_mut().target = LANGS[idx as usize].0.to_string();
-        save_config(&st.config.borrow());
-        st.translate_now();
+    app.on_languages_changed(move || {
+        if let Some(st) = weak.upgrade() {
+            st.translate_now();
+        }
     });
 
     let weak = Rc::downgrade(&state);
     app.on_swap_languages(move || {
         let Some(st) = weak.upgrade() else { return };
-        let detected = st.app.get_detected_lang().to_string();
-        let result = st.app.get_result_text();
-        if detected.is_empty() || result.is_empty() {
-            return;
+        let app = &st.app;
+        let result = app.get_result_text();
+        // Languages of the text on screen, or the selected ones if there is no translation.
+        let (from, to) = match st.last.borrow().clone() {
+            Some(langs) if !result.is_empty() => langs,
+            _ => {
+                let source = source_code(app.get_source_index());
+                if source.is_empty() {
+                    return; // nothing detected yet
+                }
+                (source, target_code(app.get_target_index()).to_string())
+            }
+        };
+        let preferred = st.config.borrow().target.clone();
+        let Some(new_target) = target_index_for(lang_base(&from), &preferred) else {
+            return; // detected language missing from the target list
+        };
+        app.set_source_index(source_index(lang_base(&to)) as i32);
+        app.set_target_index(new_target as i32);
+        if !result.is_empty() {
+            app.set_source_text(result);
         }
-        // Detected language becomes the new target
-        if let Some(idx) = LANGS.iter().position(|(_, n)| n.starts_with(&detected)) {
-            st.app.set_target_index(idx as i32);
-            st.config.borrow_mut().target = LANGS[idx].0.to_string();
-            save_config(&st.config.borrow());
-        }
-        st.app.set_source_text(result);
         st.translate_now();
+    });
+
+    let weak = Rc::downgrade(&state);
+    app.on_settings_opened(move || {
+        if let Some(st) = weak.upgrade() {
+            st.sync_settings();
+        }
     });
 
     let weak = Rc::downgrade(&state);
@@ -703,9 +883,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             st.has_key.set(true);
         }
         win::set_autostart(st.app.get_autostart());
-        let sec = st.app.get_secondary_index() as usize;
-        st.config.borrow_mut().secondary = LANGS[sec].0.to_string();
+        let source = source_code(st.app.get_default_source_index());
+        let target = target_code(st.app.get_default_target_index()).to_string();
+        let defaults_changed = {
+            let mut cfg = st.config.borrow_mut();
+            let changed = cfg.source != source || cfg.target != target;
+            cfg.source = source;
+            cfg.target = target;
+            cfg.secondary = target_code(st.app.get_secondary_index()).to_string();
+            changed
+        };
         save_config(&st.config.borrow());
+        if defaults_changed {
+            st.reset_languages();
+        }
         st.app.set_settings_open(false);
         st.translate_now();
     });

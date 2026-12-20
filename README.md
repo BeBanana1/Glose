@@ -11,6 +11,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 - **Translate the selection** with a global hotkey (Ctrl+Alt+D by default, configurable).
 - **Live translation** while you edit the source text.
 - **Fallback language**: when the text is already in the target language, it is translated to another one (for example FR → EN and EN → FR).
+- **Source and target language** picked in the popup (the source can be detected automatically), with defaults set in the settings.
 - **26 target languages**, a button to swap the direction and a button to copy the result.
 - **Windows 11 look**: Fluent light and dark themes, rounded corners, translucent Acrylic backdrop.
 - **Lightweight**: a few MB of private memory when idle, a pre-loaded popup that opens instantly, a reused HTTPS connection.
@@ -26,7 +27,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 
 1. Run `Glose.exe`. On first launch the settings open: paste your API key and click **Save**.
 2. Select text in any application, then press **Ctrl+Alt+D**.
-3. The popup opens next to the cursor with the translation. You can edit the source text, change the language or copy the result.
+3. The popup opens next to the cursor with the translation. You can edit the source text, change the source or target language, or copy the result. Each new opening starts from the default languages.
 4. **Escape** or clicking elsewhere closes the popup, unless it is pinned.
 
 If nothing is selected, Glose translates the clipboard content. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
@@ -34,6 +35,7 @@ If nothing is selected, Glose translates the clipboard content. Launching `Glose
 ### Settings
 
 - **DeepL API key**: free keys end with `:fx` and are detected automatically.
+- **Default languages**: the source (or *Detect language*) and target selected each time the popup opens.
 - **Fallback language**: used when the text is already in the target language.
 - **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Note that on AZERTY keyboards AltGr is the same as Ctrl+Alt.
 - **Start Glose with Windows**: Glose then starts hidden in the notification area.

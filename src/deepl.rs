@@ -66,8 +66,18 @@ impl DeepL {
         format!("DeepL-Auth-Key {}", self.key)
     }
 
-    pub fn translate(&self, text: &str, target: &str) -> Result<Translated, String> {
-        let body = serde_json::json!({ "text": [text], "target_lang": target });
+    /// Translates `text` to `target`. `source` is a base language code ("EN"),
+    /// or None to let DeepL detect it.
+    pub fn translate(
+        &self,
+        text: &str,
+        source: Option<&str>,
+        target: &str,
+    ) -> Result<Translated, String> {
+        let mut body = serde_json::json!({ "text": [text], "target_lang": target });
+        if let Some(s) = source {
+            body["source_lang"] = s.into();
+        }
         let resp = self
             .http
             .post(format!("{}/translate", self.base()))
