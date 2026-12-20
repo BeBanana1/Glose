@@ -6,7 +6,17 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Dwm::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Security::Credentials::*;
-use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+};
+use windows_sys::Win32::System::Memory::{
+    GMEM_MOVEABLE, GMEM_ZEROINIT, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
+use windows_sys::Win32::System::Ole::{
+    CF_BITMAP, CF_DSPBITMAP, CF_DSPENHMETAFILE, CF_DSPMETAFILEPICT, CF_ENHMETAFILE, CF_GDIOBJFIRST,
+    CF_GDIOBJLAST, CF_METAFILEPICT, CF_OWNERDISPLAY, CF_PALETTE, CF_PRIVATEFIRST, CF_PRIVATELAST,
+};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
@@ -57,12 +67,146 @@ fn foreground_is_terminal() -> bool {
     TERMINAL_CLASSES.contains(&class.as_str())
 }
 
+// ---------------------------------------------------------------- clipboard
+
+/// Open clipboard, closed when dropped.
+struct ClipboardLock;
+
+impl ClipboardLock {
+    /// Opens the clipboard, retrying for a moment if another application holds it.
+    fn open() -> Option<Self> {
+        for _ in 0..10 {
+            if unsafe { OpenClipboard(std::ptr::null_mut()) } != 0 {
+                return Some(Self);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    }
+}
+
+impl Drop for ClipboardLock {
+    fn drop(&mut self) {
+        unsafe { CloseClipboard() };
+    }
+}
+
+/// True if the data of a clipboard format is a block of global memory, which can be
+/// copied byte for byte. GDI objects (bitmaps, metafiles, palettes) and private formats
+/// hold other kinds of handles; Windows synthesizes CF_BITMAP from a saved CF_DIB.
+fn is_memory_format(format: u32) -> bool {
+    let Ok(f) = u16::try_from(format) else {
+        return false;
+    };
+    !matches!(
+        f,
+        CF_BITMAP
+            | CF_METAFILEPICT
+            | CF_PALETTE
+            | CF_ENHMETAFILE
+            | CF_OWNERDISPLAY
+            | CF_DSPBITMAP
+            | CF_DSPMETAFILEPICT
+            | CF_DSPENHMETAFILE
+    ) && !(CF_PRIVATEFIRST..=CF_PRIVATELAST).contains(&f)
+        && !(CF_GDIOBJFIRST..=CF_GDIOBJLAST).contains(&f)
+}
+
+/// Copy of the data of a clipboard format, if it is stored in global memory.
+/// Needs a `ClipboardLock`.
+fn clipboard_data(_lock: &ClipboardLock, format: u32) -> Option<Vec<u8>> {
+    if !is_memory_format(format) {
+        return None;
+    }
+    unsafe {
+        let h = GetClipboardData(format);
+        if h.is_null() {
+            return None;
+        }
+        let p = GlobalLock(h).cast::<u8>();
+        if p.is_null() {
+            return None;
+        }
+        let data = std::slice::from_raw_parts(p, GlobalSize(h)).to_vec();
+        GlobalUnlock(h);
+        Some(data)
+    }
+}
+
+/// Puts a copy of `data` on the clipboard in `format`. Needs a `ClipboardLock`.
+fn set_clipboard_data(_lock: &ClipboardLock, format: u32, data: &[u8]) {
+    unsafe {
+        let h = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, data.len().max(1));
+        if h.is_null() {
+            return;
+        }
+        let p = GlobalLock(h).cast::<u8>();
+        if p.is_null() {
+            GlobalFree(h);
+            return;
+        }
+        std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
+        GlobalUnlock(h);
+        // On success the system owns the memory.
+        if SetClipboardData(format, h).is_null() {
+            GlobalFree(h);
+        }
+    }
+}
+
+/// Saved clipboard contents: every format stored in global memory, with its data
+/// (text, rich text, HTML, images, file lists...).
+type ClipboardContents = Vec<(u32, Vec<u8>)>;
+
+fn save_clipboard() -> Option<ClipboardContents> {
+    let lock = ClipboardLock::open()?;
+    let mut saved = Vec::new();
+    let mut format = 0;
+    loop {
+        format = unsafe { EnumClipboardFormats(format) };
+        if format == 0 {
+            break;
+        }
+        if let Some(data) = clipboard_data(&lock, format) {
+            saved.push((format, data));
+        }
+    }
+    Some(saved)
+}
+
+/// Puts saved contents back on the clipboard, keeping them out of the clipboard
+/// history (Win+V) and cloud sync, which already have them from when they were copied.
+fn restore_clipboard(saved: &ClipboardContents) {
+    let Some(lock) = ClipboardLock::open() else {
+        return;
+    };
+    unsafe { EmptyClipboard() };
+    if saved.is_empty() {
+        return;
+    }
+    for (format, data) in saved {
+        set_clipboard_data(&lock, *format, data);
+    }
+    for name in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
+        let format = unsafe { RegisterClipboardFormatW(wide(name).as_ptr()) };
+        if format != 0 {
+            set_clipboard_data(&lock, format, &0u32.to_ne_bytes());
+        }
+    }
+}
+
+fn clipboard_text() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
 /// Copies the selection of the foreground application (simulated Ctrl+C, or Ctrl+Insert
 /// in terminals) and returns its text. If nothing was copied, returns the current
-/// clipboard text. The previous clipboard text is restored afterwards.
+/// clipboard text. The previous clipboard contents are restored afterwards.
 pub fn capture_selection() -> Option<String> {
-    let mut clip = arboard::Clipboard::new().ok()?;
-    let previous = clip.get_text().ok();
+    // Without a copy of the clipboard it could not be restored: translate it as it is.
+    let Some(saved) = save_clipboard() else {
+        return clipboard_text();
+    };
     let seq_before = unsafe { GetClipboardSequenceNumber() };
 
     let mut inputs: Vec<INPUT> = Vec::new();
@@ -118,15 +262,11 @@ pub fn capture_selection() -> Option<String> {
         std::thread::sleep(Duration::from_millis(5));
     }
 
+    let text = clipboard_text();
     if changed {
-        let text = clip.get_text().ok();
-        if let Some(prev) = previous {
-            let _ = clip.set_text(prev);
-        }
-        text
-    } else {
-        previous
+        restore_clipboard(&saved);
     }
+    text
 }
 
 pub fn cursor_pos() -> (i32, i32) {

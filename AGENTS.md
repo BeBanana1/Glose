@@ -72,7 +72,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 - The DeepL API key is stored **only** in Windows Credential Manager (target `Glose/DeepL-API-Key`). Never write it to the config file, logs, error messages, the clipboard or the repository.
 - The only network destination is the DeepL API (`api.deepl.com` or `api-free.deepl.com`). No telemetry, analytics, update checks or other remote calls.
 - Text captured from the user's selection is sent to DeepL for translation and nowhere else. Do not log it or persist it.
-- When capturing the selection, restore the user's previous clipboard text afterwards.
+- When capturing the selection, restore the user's previous clipboard contents afterwards (all formats, not only text).
 - Never commit secrets, API keys, tokens or personal data, including in tests, examples and screenshots.
 
 ## Compatibility
