@@ -475,8 +475,13 @@ pub fn cred_read() -> Option<String> {
             return None;
         }
         let c = &*pcred;
-        let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
-        let s = String::from_utf8(bytes.to_vec()).ok();
+        // An empty secret may come with a null pointer, which a slice must never hold.
+        let s = if c.CredentialBlob.is_null() {
+            None
+        } else {
+            let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
+            String::from_utf8(bytes.to_vec()).ok()
+        };
         CredFree(pcred as *const c_void);
         s
     }
