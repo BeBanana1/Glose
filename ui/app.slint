@@ -60,6 +60,7 @@ export component AppWindow inherits Window {
     in-out property <int> default-target-index: 0;
     in-out property <int> secondary-index: 1;
     in property <string> usage-text;
+    in property <bool> usage-is-error;
     in-out property <bool> autostart;
     in-out property <bool> recording;
     in property <string> hotkey-error;
@@ -373,7 +374,7 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             font-size: 12px;
                             overflow: elide;
-                            color: Palette.foreground.transparentize(0.45);
+                            color: root.usage-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
                         }
                         Button {
                             text: "Save";

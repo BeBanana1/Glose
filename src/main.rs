@@ -374,15 +374,21 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
     let mut last_net = Instant::now() - Duration::from_secs(3600);
 
     let post_usage = |r: Result<(u64, u64), String>, ui: &slint::Weak<AppWindow>| {
-        let text = match r {
-            Ok((used, limit)) => format!(
-                "This month: {} / {} characters",
-                fmt_num(used),
-                fmt_num(limit)
+        let (text, is_error) = match r {
+            Ok((used, limit)) => (
+                format!(
+                    "This month: {} / {} characters",
+                    fmt_num(used),
+                    fmt_num(limit)
+                ),
+                false,
             ),
-            Err(e) => e,
+            Err(e) => (e, true),
         };
-        let _ = ui.upgrade_in_event_loop(move |app| app.set_usage_text(text.into()));
+        let _ = ui.upgrade_in_event_loop(move |app| {
+            app.set_usage_text(text.into());
+            app.set_usage_is_error(is_error);
+        });
     };
 
     while let Ok(job) = rx.recv() {
@@ -581,6 +587,9 @@ impl State {
 
     /// Shows the saved settings in the settings view, dropping unsaved edits.
     fn sync_settings(&self) {
+        self.app
+            .set_api_key(win::cred_read().unwrap_or_default().into());
+        self.app.set_autostart(win::autostart_enabled());
         let cfg = self.config.borrow();
         self.app
             .set_default_source_index(source_index(&cfg.source) as i32);
@@ -748,7 +757,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let key = win::cred_read().unwrap_or_default();
     let has_key = !key.trim().is_empty();
     if has_key {
-        app.set_api_key(key.clone().into());
         let _ = tx.send(Job::SetKey(key));
         let _ = tx.send(Job::Usage); // also warms up the connection
     }
@@ -763,7 +771,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if first_run || win::autostart_enabled() {
         win::set_autostart(true);
     }
-    app.set_autostart(win::autostart_enabled());
 
     let state = Rc::new(State {
         app: app.clone_strong(),
@@ -896,12 +903,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = Rc::downgrade(&state);
     app.on_save_settings(move || {
         let Some(st) = weak.upgrade() else { return };
+        // A new key is checked right away: the settings stay open to show the result.
         let key = st.app.get_api_key().trim().to_string();
-        if !key.is_empty() {
-            win::cred_write(&key);
-            let _ = st.jobs.send(Job::SetKey(key));
-            let _ = st.jobs.send(Job::Usage);
-            st.has_key.set(true);
+        let key_changed = !key.is_empty() && win::cred_read().as_deref() != Some(key.as_str());
+        if key_changed {
+            if win::cred_write(&key) {
+                let _ = st.jobs.send(Job::SetKey(key));
+                let _ = st.jobs.send(Job::Usage);
+                st.has_key.set(true);
+                st.app.set_usage_is_error(false);
+                st.app.set_usage_text("Checking the key…".into());
+            } else {
+                st.app.set_usage_is_error(true);
+                st.app
+                    .set_usage_text("The key could not be saved in Credential Manager".into());
+            }
         }
         win::set_autostart(st.app.get_autostart());
         let source = source_code(st.app.get_default_source_index());
@@ -918,7 +934,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if defaults_changed {
             st.reset_languages();
         }
-        st.app.set_settings_open(false);
+        if !key_changed {
+            st.app.set_settings_open(false);
+        }
         st.translate_now();
     });
 
