@@ -736,6 +736,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if first_run || win::autostart_enabled() {
         win::set_autostart(true);
     }
+    // Create the config file on the first launch, so that the next one is not a first run.
+    // An existing file is never rewritten here.
+    if config_path().is_some_and(|p| !p.exists()) {
+        save_config(&config);
+    }
 
     let state = Rc::new(State {
         app: app.clone_strong(),
