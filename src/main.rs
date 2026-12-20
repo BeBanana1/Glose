@@ -11,7 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -976,6 +976,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // ---- global hotkey
+    // Set while a selection is being captured. A second capture started meanwhile would
+    // save the first one's copy as the user's clipboard, and restore that instead.
+    static CAPTURING: AtomicBool = AtomicBool::new(false);
     let jobs = tx.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
         if e.state != HotKeyState::Pressed {
@@ -986,10 +989,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = slint::invoke_from_event_loop(|| with_state(|st| st.hide_popup()));
             return;
         }
+        if CAPTURING.swap(true, Ordering::SeqCst) {
+            return;
+        }
         let _ = jobs.send(Job::Warm);
         std::thread::spawn(|| {
             let cursor = win::cursor_pos();
             let text = win::capture_selection();
+            CAPTURING.store(false, Ordering::SeqCst);
             let _ =
                 slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(text, cursor)));
         });
