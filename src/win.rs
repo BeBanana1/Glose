@@ -508,6 +508,9 @@ pub fn signal_existing_instance() {
         let name = wide(SHOW_EVENT);
         let h = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
         if !h.is_null() {
+            // This process was just launched by the user, so it may bring a window to the
+            // front. Pass that right on, or the popup would open without the focus.
+            AllowSetForegroundWindow(ASFW_ANY);
             SetEvent(h);
             CloseHandle(h);
         }
