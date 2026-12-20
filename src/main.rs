@@ -260,16 +260,16 @@ fn detected_name(code: &str) -> String {
 
 // ---------------------------------------------------------------- config
 
+/// Missing fields take their default value, so a partial file still loads.
 #[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
 struct Config {
     /// Default source language (base code); empty to detect it.
-    #[serde(default)]
     source: String,
     /// Default target language.
     target: String,
     /// Fallback target when the detected language is already the target.
     secondary: String,
-    #[serde(default = "default_hotkey")]
     hotkey: String,
 }
 
@@ -291,7 +291,8 @@ fn config_path() -> Option<PathBuf> {
 fn load_config() -> Config {
     config_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
+        // Some editors save UTF-8 with a byte order mark, which JSON does not allow.
+        .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
         .unwrap_or_default()
 }
 
@@ -652,7 +653,8 @@ impl State {
     }
 
     /// Registers a new global hotkey. On failure, the previous one is restored.
-    fn apply_hotkey(&self, label: &str) -> Result<(), String> {
+    /// The config is left unchanged.
+    fn register_hotkey(&self, label: &str) -> Result<(), String> {
         let hk = parse_hotkey(label).ok_or("Unsupported shortcut (it needs Ctrl, Alt or Win)")?;
         let old = self.current_hotkey.take();
         if let Some(o) = old {
@@ -668,8 +670,6 @@ impl State {
         self.current_hotkey.set(Some(hk));
         self.app.set_hotkey_text(label.into());
         self.open_item.set_text(format!("Open\t{label}"));
-        self.config.borrow_mut().hotkey = label.to_string();
-        save_config(&self.config.borrow());
         Ok(())
     }
 
@@ -785,9 +785,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.set_detected(None);
     state.reset_languages();
     state.sync_settings();
+    // If the saved hotkey is taken, fall back to the default one for this session only:
+    // the saved one may be free again at the next start.
     let hk_label = state.config.borrow().hotkey.clone();
-    if state.apply_hotkey(&hk_label).is_err() && state.apply_hotkey(DEFAULT_HOTKEY).is_err() {
-        app.set_hotkey_error("Hotkey unavailable: pick another one".into());
+    if state.register_hotkey(&hk_label).is_err() {
+        let error = if hk_label != DEFAULT_HOTKEY && state.register_hotkey(DEFAULT_HOTKEY).is_ok() {
+            format!("{hk_label} is taken: using {DEFAULT_HOTKEY}")
+        } else {
+            "Hotkey unavailable: pick another one".to_string()
+        };
+        app.set_hotkey_error(error.into());
     }
     STATE.with(|s| *s.borrow_mut() = Some(state.clone()));
 
@@ -961,9 +968,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(hk) = st.current_hotkey.get() {
             let _ = st.hotkeys.register(hk);
         }
-        match st.apply_hotkey(&label) {
+        match st.register_hotkey(&label) {
             Ok(()) => {
                 st.app.set_hotkey_error("".into());
+                st.config.borrow_mut().hotkey = label;
+                save_config(&st.config.borrow());
                 true
             }
             Err(e) => {
