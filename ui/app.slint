@@ -343,6 +343,14 @@ export component AppWindow inherits Window {
                                 }
                             }
                             rec-fs := FocusScope {
+                                // Clicking another control cancels the recording, otherwise the
+                                // hotkey would stay released and Escape would not reach this scope.
+                                changed has-focus => {
+                                    if (!self.has-focus && root.recording) {
+                                        root.recording = false;
+                                        root.recording-changed(false);
+                                    }
+                                }
                                 key-pressed(event) => {
                                     if (!root.recording) { return reject; }
                                     if (event.text == Key.Escape) {
