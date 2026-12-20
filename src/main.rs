@@ -435,8 +435,9 @@ impl State {
         }
 
         // Place it next to the cursor, without going off screen.
-        let scale = app.window().scale_factor();
-        let (w, h) = ((500.0 * scale) as i32, (380.0 * scale) as i32);
+        // Real window size (known since the warm-up show), in physical pixels.
+        let size = app.window().size();
+        let (w, h) = (size.width as i32, size.height as i32);
         let area = win::work_area_at(cursor.0, cursor.1);
         let mut x = cursor.0 + 12;
         let mut y = cursor.1 + 18;
