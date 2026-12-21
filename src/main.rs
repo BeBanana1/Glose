@@ -253,6 +253,8 @@ struct Config {
     /// Fallback target when the detected language is already the target.
     secondary: String,
     hotkey: String,
+    /// One of `THEMES`: "system" follows the Windows setting.
+    theme: String,
 }
 
 impl Default for Config {
@@ -262,8 +264,16 @@ impl Default for Config {
             target: "FR".into(),
             secondary: "EN-US".into(),
             hotkey: default_hotkey(),
+            theme: THEMES[0].into(),
         }
     }
+}
+
+/// Theme choices, in the order of the settings list. Unknown values mean "system".
+const THEMES: [&str; 3] = ["system", "light", "dark"];
+
+fn theme_index(theme: &str) -> usize {
+    THEMES.iter().position(|t| *t == theme).unwrap_or(0)
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -579,6 +589,22 @@ impl State {
             .set_default_target_index(lang_index(&cfg.target) as i32);
         self.app
             .set_secondary_index(lang_index(&cfg.secondary) as i32);
+        self.app.set_theme_index(theme_index(&cfg.theme) as i32);
+    }
+
+    /// Applies the theme from the config to the UI colors and to the backdrop tint.
+    /// "system" is read from the Windows setting each time, so that both always agree,
+    /// even after Windows switched themes while Glose was running.
+    fn apply_theme(&self) {
+        let dark = match THEMES[theme_index(&self.config.borrow().theme)] {
+            "light" => false,
+            "dark" => true,
+            _ => win::system_dark_mode(),
+        };
+        self.app.invoke_set_dark_theme(dark);
+        if let Some(h) = hwnd(&self.app) {
+            win::set_dark_backdrop(h, dark);
+        }
     }
 
     /// Shows the popup next to `cursor`, on the settings if `settings` is true or there is
@@ -617,6 +643,8 @@ impl State {
         y = y.max(area.top + 8);
         app.window().set_position(PhysicalPosition::new(x, y));
 
+        // Windows may have switched themes while the popup was hidden.
+        self.apply_theme();
         let _ = app.show();
         if let Some(h) = hwnd(app) {
             app.set_translucent(win::style_popup(h, true));
@@ -779,6 +807,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     state.set_detected(None);
     state.reset_languages();
     state.sync_settings();
+    state.apply_theme();
+    // Deferred, so that it runs after winit's own handling of the change.
+    win::on_setting_change(|| {
+        let _ = slint::invoke_from_event_loop(|| with_state(|st| st.apply_theme()));
+    });
     // If the saved hotkey is taken, fall back to the default one for this session only:
     // the saved one may be free again at the next start.
     let hk_label = state.config.borrow().hotkey.clone();
@@ -904,9 +937,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             cfg.source = source;
             cfg.target = target;
             cfg.secondary = target_code(st.app.get_secondary_index()).to_string();
+            let theme = usize::try_from(st.app.get_theme_index()).unwrap_or(0);
+            cfg.theme = THEMES.get(theme).unwrap_or(&THEMES[0]).to_string();
             changed
         };
         save_config(&st.config.borrow());
+        st.apply_theme();
         if defaults_changed {
             st.reset_languages();
         }

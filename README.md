@@ -13,7 +13,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 - **Fallback language**: when the text is already in the target language, the target switches to another one set in the settings (for example FR → EN and EN → FR).
 - **Source and target language** picked in the popup (the source can be detected automatically), with defaults set in the settings.
 - **26 target languages**, a button to swap the direction and a button to copy the result.
-- **Windows 11 look**: Fluent light and dark themes, rounded corners, translucent Acrylic backdrop.
+- **Windows 11 look**: Fluent light and dark themes (following Windows, or set in the settings), rounded corners, translucent Acrylic backdrop.
 - **Lightweight**: a few MB of private memory when idle, a pre-loaded popup that opens instantly, a reused HTTPS connection.
 - **Start with Windows** (optional).
 - **API key stored safely** in Windows Credential Manager.
@@ -38,6 +38,7 @@ If nothing is selected, Glose translates the clipboard content. In Windows Termi
 - **Default languages**: the source (or *Detect language*) and target selected each time the popup opens.
 - **Fallback language**: the target the popup switches to when the text is already in the target language. Text in the fallback language switches back to the default target.
 - **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Windows treats Ctrl+Alt as AltGr, so a Ctrl+Alt shortcut that types a character on your keyboard (Ctrl+Alt+E types € on many European layouts) is refused: it would block that character everywhere.
+- **Theme**: *System* follows the Windows light or dark mode, even when it changes while Glose runs. *Light* and *Dark* keep one theme.
 - **Start Glose with Windows**: Glose then starts hidden in the notification area.
 
 ### Where data is stored
@@ -45,7 +46,7 @@ If nothing is selected, Glose translates the clipboard content. In Windows Termi
 | Data | Location |
 |---|---|
 | API key | Windows Credential Manager, entry `Glose/DeepL-API-Key` |
-| Languages and hotkey | `%APPDATA%\Glose\config.json` |
+| Languages, hotkey and theme | `%APPDATA%\Glose\config.json` |
 | Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Glose` |
 
 ## Building

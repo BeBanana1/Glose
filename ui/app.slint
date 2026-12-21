@@ -31,7 +31,7 @@ export component AppWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     width: 500px;
-    height: 400px;
+    height: 424px;
     background: root.translucent ? transparent : Palette.background;
     default-font-size: 14px;
 
@@ -62,6 +62,8 @@ export component AppWindow inherits Window {
     in property <string> usage-text;
     in property <bool> usage-is-error;
     in-out property <bool> autostart;
+    // Index in the theme list: System, Light, Dark.
+    in-out property <int> theme-index: 0;
     in-out property <bool> recording;
     // Modifiers held while recording, such as "Ctrl+Alt+…".
     in property <string> recording-text: "…";
@@ -79,6 +81,12 @@ export component AppWindow inherits Window {
     callback recording-keys-changed();
     // Reads the keys being pressed; returns true once a hotkey is saved.
     callback hotkey-recorded() -> bool;
+
+    // Sets the light or dark colors, in place of Slint's own detection of the Windows
+    // theme. Rust resolves "System", and gives the Acrylic backdrop the same tint.
+    public function set-dark-theme(dark: bool) {
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
 
     // Focuses the view on screen: the source text box, or the settings.
     // Slint drops the focus of a hidden element, and keys (Escape included) then reach
@@ -383,6 +391,22 @@ export component AppWindow inherits Window {
                                     accept
                                 }
                             }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Theme";
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            color: Palette.foreground;
+                        }
+                        ComboBox {
+                            width: 200px;
+                            model: ["System", "Light", "Dark"];
+                            current-index <=> root.theme-index;
                         }
                     }
 

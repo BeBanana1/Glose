@@ -404,6 +404,20 @@ pub fn system_dark_mode() -> bool {
     }
 }
 
+/// Dark or light tint for the popup's Acrylic backdrop. It should match the UI theme.
+pub fn set_dark_backdrop(hwnd: isize, dark: bool) {
+    set_dwm_i32(hwnd as HWND, DWMWA_USE_IMMERSIVE_DARK_MODE, dark as i32);
+}
+
+static ON_SETTING_CHANGE: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Calls `f` on the UI thread each time a Windows setting changes (WM_SETTINGCHANGE),
+/// once the popup has been styled with `style_popup`. The light or dark theme is one of
+/// these settings, and winit resets the window's dark mode on any of them.
+pub fn on_setting_change(f: fn()) {
+    let _ = ON_SETTING_CHANGE.set(f);
+}
+
 const POPUP_SUBCLASS_ID: usize = 0x676C6F73; // "glos"
 
 /// No caption, system menu or caption buttons on the popup.
@@ -440,6 +454,11 @@ unsafe extern "system" fn popup_subclass(
             // lParam = -1 keeps the activation logic and skips the non-client repaint.
             WM_NCACTIVATE => return DefSubclassProc(hwnd, msg, wparam, -1),
             WM_NCPAINT => return 0,
+            WM_SETTINGCHANGE => {
+                if let Some(f) = ON_SETTING_CHANGE.get() {
+                    f();
+                }
+            }
             WM_NCDESTROY => {
                 RemoveWindowSubclass(hwnd, Some(popup_subclass), POPUP_SUBCLASS_ID);
             }
@@ -451,6 +470,7 @@ unsafe extern "system" fn popup_subclass(
 
 /// Styles the popup window: Windows 11 rounded corners, hidden from the taskbar,
 /// and an Acrylic (blurred, translucent) backdrop if `backdrop` is true.
+/// The backdrop's tint is set apart, with `set_dark_backdrop`.
 /// Returns true if the backdrop could be enabled.
 pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
     use windows_sys::Win32::UI::Controls::MARGINS;
@@ -482,12 +502,6 @@ pub fn style_popup(hwnd: isize, backdrop: bool) -> bool {
         if !backdrop {
             return false;
         }
-        // Dark or light backdrop tint, following the Windows theme.
-        set_dwm_i32(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            system_dark_mode() as i32,
-        );
         // System backdrops exist only from Windows 11 22H2: on older systems this call fails.
         if !set_dwm_i32(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW) {
             return false;
