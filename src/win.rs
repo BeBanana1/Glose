@@ -311,36 +311,21 @@ pub fn capture_selection() -> Option<String> {
     };
     let seq_before = unsafe { GetClipboardSequenceNumber() };
 
-    let mut inputs: Vec<INPUT> = Vec::new();
-    // Release modifiers that are still held (otherwise we would send Ctrl+Alt+C).
-    let alt_or_win = [VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN]
-        .iter()
-        .any(|&k| is_down(k));
-    if alt_or_win {
-        // "Mask" key so releasing Alt does not open the menu bar, or Win the Start menu.
-        inputs.push(key_input(0xE8, false));
-        inputs.push(key_input(0xE8, true));
-    }
-    for k in [
-        VK_LMENU,
-        VK_RMENU,
-        VK_LSHIFT,
-        VK_RSHIFT,
-        VK_LWIN,
-        VK_RWIN,
-        VK_LCONTROL,
-        VK_RCONTROL,
-    ] {
-        if is_down(k) {
-            inputs.push(key_input(k, true));
-        }
-    }
     let copy_key = if foreground_is_terminal() {
         VK_INSERT
     } else {
         u16::from(b'C')
     };
-    inputs.push(key_input(VK_CONTROL, false));
+    // Press Ctrl first, then release the other modifiers still held by the hotkey
+    // (otherwise we would send Ctrl+Alt+C). Ctrl pressed in between keeps the released
+    // Alt from opening the menu bar, and Win the Start menu. A non-modifier "mask" key
+    // would do the same, but any such key ends the selection of a console window.
+    let mut inputs = vec![key_input(VK_CONTROL, false)];
+    for k in [VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN] {
+        if is_down(k) {
+            inputs.push(key_input(k, true));
+        }
+    }
     inputs.push(key_input(copy_key, false));
     inputs.push(key_input(copy_key, true));
     inputs.push(key_input(VK_CONTROL, true));
