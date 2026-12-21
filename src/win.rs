@@ -26,18 +26,22 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Simulated key press or release, with the scan code and extended flag a real keyboard
+/// sends. Some applications ignore keys without them.
 fn key_input(vk: u16, up: bool) -> INPUT {
     let mut flags = if up { KEYEVENTF_KEYUP } else { 0 };
-    // Insert is an extended key: without the flag it reads as the numeric keypad's Ins.
-    if vk == VK_INSERT {
+    // Without the flag, Insert reads as the numeric keypad's Ins, and the right-hand
+    // modifiers as the left-hand ones.
+    if matches!(vk, VK_INSERT | VK_RMENU | VK_RCONTROL | VK_LWIN | VK_RWIN) {
         flags |= KEYEVENTF_EXTENDEDKEY;
     }
+    let scan = unsafe { MapVirtualKeyW(vk.into(), MAPVK_VK_TO_VSC) };
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: vk,
-                wScan: 0,
+                wScan: u16::try_from(scan).unwrap_or(0),
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
