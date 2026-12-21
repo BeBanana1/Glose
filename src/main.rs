@@ -876,17 +876,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let weak_app = app.as_weak();
-    app.on_drag(move |dx, dy| {
-        let Some(a) = weak_app.upgrade() else { return };
-        let s = a.window().scale_factor();
-        let p = a.window().position();
-        a.window().set_position(PhysicalPosition::new(
-            p.x + (dx * s) as i32,
-            p.y + (dy * s) as i32,
-        ));
-    });
-
     let weak = Rc::downgrade(&state);
     app.on_save_settings(move || {
         let Some(st) = weak.upgrade() else { return };

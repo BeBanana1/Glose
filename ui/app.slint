@@ -72,7 +72,6 @@ export component AppWindow inherits Window {
     callback languages-changed();
     callback copy-result();
     callback dismiss();
-    callback drag(length, length);
     callback save-settings();
     callback settings-opened();
     callback swap-languages();
@@ -131,12 +130,10 @@ export component AppWindow inherits Window {
 
                     Rectangle {
                         horizontal-stretch: 1;
-                        drag-area := TouchArea {
-                            mouse-cursor: move;
-                            moved => {
-                                if (self.pressed) {
-                                    root.drag(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
-                                }
+                        // Windows moves the window itself, so nothing is redrawn while dragging.
+                        WindowMoveArea {
+                            TouchArea {
+                                mouse-cursor: move;
                             }
                         }
                         Text {
