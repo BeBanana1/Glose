@@ -605,7 +605,7 @@ impl State {
             app.set_translucent(win::style_popup(h, true));
             win::bring_to_front(h);
         }
-        app.invoke_focus_source();
+        app.invoke_focus_view();
 
         // Close the popup when the user clicks elsewhere (unless it is pinned).
         self.seen_focus.set(false);

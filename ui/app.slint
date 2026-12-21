@@ -78,8 +78,15 @@ export component AppWindow inherits Window {
     // Reads the keys being pressed; returns true once a hotkey is saved.
     callback hotkey-recorded() -> bool;
 
-    public function focus-source() {
-        source-edit.focus();
+    // Focuses the view on screen: the source text box, or the settings.
+    // Slint drops the focus of a hidden element, and keys (Escape included) then reach
+    // nothing, so the focus must follow the view.
+    public function focus-view() {
+        if (root.settings-open) {
+            key-scope.focus();
+        } else {
+            source-edit.focus();
+        }
     }
 
     changed settings-open => {
@@ -90,9 +97,10 @@ export component AppWindow inherits Window {
             root.recording = false;
             root.recording-changed(false);
         }
+        root.focus-view();
     }
 
-    FocusScope {
+    key-scope := FocusScope {
         key-pressed(event) => {
             if (event.text == Key.Escape && !root.recording) {
                 if (root.settings-open) {
