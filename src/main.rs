@@ -25,6 +25,23 @@ fn default_hotkey() -> String {
     DEFAULT_HOTKEY.to_string()
 }
 
+/// Hotkey label: the held modifiers followed by `key` ("Ctrl+Alt+D").
+fn hotkey_label(m: &win::Modifiers, key: &str) -> String {
+    let mut parts = Vec::new();
+    for (held, name) in [
+        (m.ctrl, "Ctrl"),
+        (m.alt, "Alt"),
+        (m.shift, "Shift"),
+        (m.win, "Win"),
+    ] {
+        if held {
+            parts.push(name);
+        }
+    }
+    parts.push(key);
+    parts.join("+")
+}
+
 /// "Ctrl+Alt+D" -> HotKey.
 /// Also accepts the French labels ("Maj", "Espace") written by older versions.
 fn parse_hotkey(s: &str) -> Option<HotKey> {
@@ -917,11 +934,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         st.app.set_hotkey_error("".into());
         // While recording, release the current hotkey so it can be typed again.
         if recording {
+            st.app
+                .set_recording_text(hotkey_label(&win::pressed_modifiers(), "…").into());
             if let Some(hk) = st.current_hotkey.get() {
                 let _ = st.hotkeys.unregister(hk);
             }
         } else if let Some(hk) = st.current_hotkey.get() {
             let _ = st.hotkeys.register(hk);
+        }
+    });
+
+    // Shows the modifiers held so far while recording ("Ctrl+Alt+…").
+    let weak_app = app.as_weak();
+    app.on_recording_keys_changed(move || {
+        if let Some(a) = weak_app.upgrade() {
+            a.set_recording_text(hotkey_label(&win::pressed_modifiers(), "…").into());
         }
     });
 
@@ -937,21 +964,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .set_hotkey_error("Unsupported key (letter, digit, Space or F1-F12)".into());
             return false;
         };
-        let mut parts = Vec::new();
-        if pressed.ctrl {
-            parts.push("Ctrl");
-        }
-        if pressed.alt {
-            parts.push("Alt");
-        }
-        if pressed.shift {
-            parts.push("Shift");
-        }
-        if pressed.win {
-            parts.push("Win");
-        }
-        parts.push(&pressed.key);
-        let label = parts.join("+");
+        let label = hotkey_label(&pressed.modifiers, &pressed.key);
         if let Some(c) = pressed.altgr_char {
             st.app
                 .set_hotkey_error(format!("{label} types \"{c}\" on this keyboard").into());

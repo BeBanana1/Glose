@@ -54,12 +54,17 @@ fn is_down(vk: u16) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-/// Keys of a hotkey being recorded.
-pub struct PressedHotkey {
+/// Modifier keys held down.
+pub struct Modifiers {
     pub ctrl: bool,
     pub alt: bool,
     pub shift: bool,
     pub win: bool,
+}
+
+/// Keys of a hotkey being recorded.
+pub struct PressedHotkey {
+    pub modifiers: Modifiers,
     /// "D", "1", "F5" or "Space", as the hotkey registration understands it.
     pub key: String,
     /// Character that Ctrl+Alt with this key types on the current keyboard layout, as
@@ -67,12 +72,28 @@ pub struct PressedHotkey {
     pub altgr_char: Option<char>,
 }
 
+/// State of a key in the message being handled, so call it from a key event of the
+/// UI thread. AltGr counts as Ctrl+Alt, as Windows treats it.
+fn key_down(vk: u16) -> bool {
+    unsafe { GetKeyState(i32::from(vk)) < 0 }
+}
+
+/// Modifiers held in the key event being handled (see `key_down`).
+pub fn pressed_modifiers() -> Modifiers {
+    Modifiers {
+        ctrl: key_down(VK_CONTROL),
+        alt: key_down(VK_MENU),
+        shift: key_down(VK_SHIFT),
+        win: key_down(VK_LWIN) || key_down(VK_RWIN),
+    }
+}
+
 /// Reads the hotkey being typed from the physical keys, so it does not depend on what they
 /// type: on Swiss or AZERTY keyboards Ctrl+Alt+E types "€" and the digit keys type "&",
-/// "é"... Uses the key state of the message being handled: call it from a key event of
-/// the UI thread. None if the key is not a letter, digit, F1-F12 or Space.
+/// "é"... Call it from a key event (see `key_down`). None if the key is not a letter,
+/// digit, F1-F12 or Space.
 pub fn pressed_hotkey() -> Option<PressedHotkey> {
-    let down = |vk: u16| unsafe { GetKeyState(i32::from(vk)) } < 0;
+    let down = key_down;
     let vk = (u16::from(b'A')..=u16::from(b'Z'))
         .chain(u16::from(b'0')..=u16::from(b'9'))
         .chain(VK_F1..=VK_F12)
@@ -83,18 +104,14 @@ pub fn pressed_hotkey() -> Option<PressedHotkey> {
         VK_F1..=VK_F12 => format!("F{}", vk - VK_F1 + 1),
         _ => char::from_u32(vk.into())?.to_string(),
     };
-    let (ctrl, alt, shift) = (down(VK_CONTROL), down(VK_MENU), down(VK_SHIFT));
-    let win = down(VK_LWIN) || down(VK_RWIN);
-    let altgr_char = if ctrl && alt && !win {
-        altgr_char(vk, shift)
+    let modifiers = pressed_modifiers();
+    let altgr_char = if modifiers.ctrl && modifiers.alt && !modifiers.win {
+        altgr_char(vk, modifiers.shift)
     } else {
         None
     };
     Some(PressedHotkey {
-        ctrl,
-        alt,
-        shift,
-        win,
+        modifiers,
         key,
         altgr_char,
     })

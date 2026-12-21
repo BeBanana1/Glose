@@ -63,6 +63,8 @@ export component AppWindow inherits Window {
     in property <bool> usage-is-error;
     in-out property <bool> autostart;
     in-out property <bool> recording;
+    // Modifiers held while recording, such as "Ctrl+Alt+…".
+    in property <string> recording-text: "…";
     in property <string> hotkey-error;
 
     // --- Callbacks ---
@@ -75,6 +77,7 @@ export component AppWindow inherits Window {
     callback settings-opened();
     callback swap-languages();
     callback recording-changed(bool);
+    callback recording-keys-changed();
     // Reads the keys being pressed; returns true once a hotkey is saved.
     callback hotkey-recorded() -> bool;
 
@@ -335,7 +338,7 @@ export component AppWindow inherits Window {
                             border-color: root.recording ? Palette.accent-background : Palette.border;
                             background: Palette.control-background;
                             Text {
-                                text: root.recording ? "…" : root.hotkey-text;
+                                text: root.recording ? root.recording-text : root.hotkey-text;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                                 color: Palette.foreground;
@@ -369,11 +372,17 @@ export component AppWindow inherits Window {
                                     if (event.text == Key.Control || event.text == Key.ControlR || event.text == Key.Shift
                                         || event.text == Key.ShiftR || event.text == Key.Alt || event.text == Key.AltGr
                                         || event.text == Key.Meta || event.text == Key.MetaR) {
+                                        root.recording-keys-changed();
                                         return accept;
                                     }
                                     if (root.hotkey-recorded()) {
                                         root.recording = false;
                                     }
+                                    accept
+                                }
+                                key-released(event) => {
+                                    if (!root.recording) { return reject; }
+                                    root.recording-keys-changed();
                                     accept
                                 }
                             }
