@@ -564,11 +564,11 @@ impl State {
             .set_secondary_index(lang_index(&cfg.secondary) as i32);
     }
 
-    fn show_popup(self: &Rc<Self>, text: Option<String>, cursor: (i32, i32)) {
+    /// Shows the popup next to `cursor`, on the settings if `settings` is true or there is
+    /// no API key yet, otherwise on the translation view, whichever view was open before.
+    fn show_popup(self: &Rc<Self>, text: Option<String>, cursor: (i32, i32), settings: bool) {
         let app = &self.app;
-        if !self.has_key.get() {
-            app.set_settings_open(true);
-        }
+        app.set_settings_open(settings || !self.has_key.get());
         // Each new opening starts from the default languages.
         let mut retranslate = !app.window().is_visible() && self.reset_languages();
         if let Some(t) = text {
@@ -1001,8 +1001,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cursor = win::cursor_pos();
             let text = win::capture_selection();
             CAPTURING.store(false, Ordering::SeqCst);
-            let _ =
-                slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(text, cursor)));
+            let _ = slint::invoke_from_event_loop(move || {
+                with_state(|st| st.show_popup(text, cursor, false))
+            });
         });
     }));
 
@@ -1038,12 +1039,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if id == quit_id {
                 let _ = slint::quit_event_loop();
             } else if id == settings_id {
-                with_state(|st| {
-                    st.app.set_settings_open(true);
-                    st.show_popup(None, cursor);
-                });
+                with_state(|st| st.show_popup(None, cursor, true));
             } else if id == open_id {
-                with_state(|st| st.show_popup(None, cursor));
+                with_state(|st| st.show_popup(None, cursor, false));
             }
         });
     })));
@@ -1056,8 +1054,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } = e
         {
             let cursor = win::cursor_pos();
-            let _ =
-                slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(None, cursor)));
+            let _ = slint::invoke_from_event_loop(move || {
+                with_state(|st| st.show_popup(None, cursor, false))
+            });
         }
     }));
 
@@ -1074,13 +1073,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Launching the executable again while it runs shows the popup.
     win::listen_for_other_instances(|| {
         let cursor = win::cursor_pos();
-        let _ = slint::invoke_from_event_loop(move || with_state(|st| st.show_popup(None, cursor)));
+        let _ = slint::invoke_from_event_loop(move || {
+            with_state(|st| st.show_popup(None, cursor, false))
+        });
     });
 
     // First run without a key: open the settings right away.
     if !has_key && !background {
         let cursor = win::cursor_pos();
-        state.show_popup(None, cursor);
+        state.show_popup(None, cursor, false);
     }
 
     slint::run_event_loop_until_quit()?;
