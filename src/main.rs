@@ -710,10 +710,6 @@ impl State {
             win::bring_to_front(h);
         }
         app.invoke_focus_view();
-        if from_clipboard && !app.get_settings_open() {
-            // Typing then replaces the clipboard text, instead of adding to it and sending both.
-            app.invoke_select_source();
-        }
 
         // Close the popup when the user clicks elsewhere (unless it is pinned).
         self.seen_focus.set(false);

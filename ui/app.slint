@@ -99,11 +99,19 @@ export component AppWindow inherits Window {
             key-scope.focus();
         } else {
             source-edit.focus();
+            if (root.unsent) {
+                // Typing replaces a text that was not sent, instead of adding to it and
+                // sending both.
+                source-edit.select-all();
+            }
         }
     }
 
-    public function select-source() {
-        source-edit.select-all();
+    // Sends the text that was waiting. It is no longer selected (see `focus-view`), so that
+    // typing edits it instead of replacing it.
+    function translate-unsent() {
+        source-edit.clear-selection();
+        root.translate-clicked();
     }
 
     changed settings-open => {
@@ -129,7 +137,7 @@ export component AppWindow inherits Window {
             }
             // Ctrl+Enter, which the text boxes leave alone, presses the Translate button.
             if (event.text == Key.Return && event.modifiers.control && root.unsent && !root.settings-open) {
-                root.translate-clicked();
+                root.translate-unsent();
                 return accept;
             }
             reject
@@ -260,7 +268,7 @@ export component AppWindow inherits Window {
                             enabled: root.unsent || root.result-text != "";
                             clicked => {
                                 if (root.unsent) {
-                                    root.translate-clicked();
+                                    root.translate-unsent();
                                 } else {
                                     root.copy-result();
                                 }
