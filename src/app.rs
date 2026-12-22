@@ -269,8 +269,9 @@ impl State {
         }
     }
 
-    /// Shows the popup next to `cursor`, on the settings if `settings` is true or there is
-    /// no API key yet, otherwise on the translation view, whichever view was open before.
+    /// Shows the popup next to `cursor`, or where it already is if it is pinned. It opens on
+    /// the settings if `settings` is true or there is no API key yet, otherwise on the
+    /// translation view, whichever view was open before.
     /// A captured selection is translated right away. Clipboard text is only shown: it is
     /// sent to DeepL when the user asks for it.
     pub fn show_popup(
@@ -282,14 +283,15 @@ impl State {
         let app = &self.app;
         self.awaiting.take();
         self.leave_check.stop();
+        let visible = app.window().is_visible();
         let settings = settings || !self.has_key.get();
-        if settings && app.get_settings_open() && !app.window().is_visible() {
+        if settings && app.get_settings_open() && !visible {
             // Hidden on the settings and shown on them again: `settings-opened` is not called.
             self.refresh_usage();
         }
         app.set_settings_open(settings);
         // Each new opening starts from the default languages.
-        let mut retranslate = !app.window().is_visible() && self.reset_languages();
+        let mut retranslate = !visible && self.reset_languages();
         let (text, from_clipboard) = match &captured {
             Some(win::Captured::Selection(t)) => (t.trim(), false),
             Some(win::Captured::Clipboard(t)) => (t.trim(), true),
@@ -309,7 +311,26 @@ impl State {
             self.translate_auto();
         }
 
-        // Place it next to the cursor, without going off screen.
+        // A pinned popup stays where the user put it.
+        if !(visible && app.get_pinned()) {
+            self.place_near(cursor);
+        }
+
+        // Windows may have switched themes while the popup was hidden.
+        self.apply_theme();
+        let _ = app.show();
+        if let Some(h) = hwnd(app) {
+            app.set_translucent(win::style_popup(h, true));
+            win::bring_to_front(h);
+        }
+        app.invoke_focus_view();
+
+        self.shown_at.set(Instant::now());
+    }
+
+    /// Places the popup next to the cursor, without going off screen.
+    fn place_near(&self, cursor: (i32, i32)) {
+        let app = &self.app;
         // Real window size (known since the warm-up show), in physical pixels.
         let size = app.window().size();
         let (w, h) = (size.width as i32, size.height as i32);
@@ -325,17 +346,6 @@ impl State {
         x = x.max(area.left + 8);
         y = y.max(area.top + 8);
         app.window().set_position(PhysicalPosition::new(x, y));
-
-        // Windows may have switched themes while the popup was hidden.
-        self.apply_theme();
-        let _ = app.show();
-        if let Some(h) = hwnd(app) {
-            app.set_translucent(win::style_popup(h, true));
-            win::bring_to_front(h);
-        }
-        app.invoke_focus_view();
-
-        self.shown_at.set(Instant::now());
     }
 
     /// Another application came to the foreground: closes the popup, unless it is pinned or
