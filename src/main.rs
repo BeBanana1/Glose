@@ -452,6 +452,9 @@ struct State {
     detect_row: RefCell<String>,
     /// (source language, result language) of the translation on screen.
     last: RefCell<Option<(String, String)>>,
+    /// Set while a slow application may still deliver the selection: `latest` and the source
+    /// text when the popup opened. If they changed since, the user moved on.
+    awaiting: RefCell<Option<(u64, SharedString)>>,
 }
 
 thread_local! {
@@ -658,6 +661,7 @@ impl State {
         settings: bool,
     ) {
         let app = &self.app;
+        self.awaiting.take();
         let settings = settings || !self.has_key.get();
         if settings && app.get_settings_open() && !app.window().is_visible() {
             // Hidden on the settings and shown on them again: `settings-opened` is not called.
@@ -730,6 +734,28 @@ impl State {
             });
     }
 
+    /// The popup just opened without the selection, which may still come.
+    fn await_selection(&self) {
+        let latest = self.latest.load(Ordering::SeqCst);
+        *self.awaiting.borrow_mut() = Some((latest, self.app.get_source_text()));
+    }
+
+    /// Translates a selection that came after the popup opened, unless the user closed the
+    /// popup or worked on another text in the meantime.
+    fn show_late_selection(&self, text: &str) {
+        let app = &self.app;
+        let expected = Some((self.latest.load(Ordering::SeqCst), app.get_source_text()));
+        let text = text.trim();
+        if self.awaiting.take() != expected || text.is_empty() {
+            return;
+        }
+        app.set_source_text(text.into());
+        app.set_result_text("".into());
+        app.set_unsent(false);
+        self.translate_auto();
+        app.invoke_select_unsent();
+    }
+
     /// Registers a new global hotkey. On failure, the previous one is restored.
     /// The config is left unchanged.
     fn register_hotkey(&self, label: &str) -> Result<(), String> {
@@ -753,6 +779,7 @@ impl State {
 
     fn hide_popup(&self) {
         self.watch.stop();
+        self.awaiting.take();
         // Popup closed while recording a hotkey: restore the current one.
         if self.app.get_recording() {
             self.app.set_recording(false);
@@ -762,6 +789,47 @@ impl State {
         }
         let _ = self.app.hide();
     }
+}
+
+/// Captures the selection of the foreground application and opens the popup with it.
+fn translate_selection() {
+    // Set while the clipboard holds a selection being captured. A second capture started
+    // meanwhile would save that as the user's clipboard, and restore it instead.
+    static CAPTURING: AtomicBool = AtomicBool::new(false);
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    if CAPTURING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let id = COUNT.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        let cursor = win::cursor_pos();
+        let (captured, pending) = win::capture_selection();
+        CAPTURING.store(false, Ordering::SeqCst);
+        let may_come = pending.is_some();
+        let _ = slint::invoke_from_event_loop(move || {
+            with_state(|st| {
+                st.show_popup(captured, cursor, false);
+                if may_come {
+                    st.await_selection();
+                }
+            })
+        });
+
+        // Too slow to copy in time: the popup is open, and gets the selection when it comes.
+        // Pressing the hotkey again gives up on it.
+        let Some(pending) = pending else { return };
+        if pending.arrived(|| COUNT.load(Ordering::SeqCst) != id)
+            && !CAPTURING.swap(true, Ordering::SeqCst)
+        {
+            let text = pending.take();
+            CAPTURING.store(false, Ordering::SeqCst);
+            if let Some(text) = text {
+                let _ = slint::invoke_from_event_loop(move || {
+                    with_state(|st| st.show_late_selection(&text))
+                });
+            }
+        }
+    });
 }
 
 // ---------------------------------------------------------------- tray icon
@@ -861,6 +929,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         open_item: open_item.clone(),
         detect_row: RefCell::new(String::new()),
         last: RefCell::new(None),
+        awaiting: RefCell::new(None),
     });
     state.set_detected(None);
     state.reset_languages();
@@ -1113,9 +1182,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     // ---- global hotkey
-    // Set while a selection is being captured. A second capture started meanwhile would
-    // save the first one's copy as the user's clipboard, and restore that instead.
-    static CAPTURING: AtomicBool = AtomicBool::new(false);
     GlobalHotKeyEvent::set_event_handler(Some(|e: GlobalHotKeyEvent| {
         if e.state != HotKeyState::Pressed {
             return;
@@ -1125,17 +1191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = slint::invoke_from_event_loop(|| with_state(|st| st.hide_popup()));
             return;
         }
-        if CAPTURING.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        std::thread::spawn(|| {
-            let cursor = win::cursor_pos();
-            let captured = win::capture_selection();
-            CAPTURING.store(false, Ordering::SeqCst);
-            let _ = slint::invoke_from_event_loop(move || {
-                with_state(|st| st.show_popup(captured, cursor, false))
-            });
-        });
+        translate_selection();
     }));
 
     // ---- notification area icon

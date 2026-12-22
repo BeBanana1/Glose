@@ -99,16 +99,22 @@ export component AppWindow inherits Window {
             key-scope.focus();
         } else {
             source-edit.focus();
-            if (root.unsent) {
-                // Typing replaces a text that was not sent, instead of adding to it and
-                // sending both.
-                source-edit.select-all();
-            }
+            root.select-unsent();
         }
     }
 
-    // Sends the text that was waiting. It is no longer selected (see `focus-view`), so that
-    // typing edits it instead of replacing it.
+    // Selects a text that was not sent, so that typing replaces it instead of adding to it
+    // and sending both. Any other text is there to be edited.
+    public function select-unsent() {
+        if (root.unsent) {
+            source-edit.select-all();
+        } else {
+            source-edit.clear-selection();
+        }
+    }
+
+    // Sends the text that was waiting. It is no longer selected (see `select-unsent`), so
+    // that typing edits it instead of replacing it.
     function translate-unsent() {
         source-edit.clear-selection();
         root.translate-clicked();

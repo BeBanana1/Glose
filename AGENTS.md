@@ -73,6 +73,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 - The only network destination is the DeepL API (`api.deepl.com` or `api-free.deepl.com`). No telemetry, analytics, update checks or other remote calls.
 - Text captured from the user's selection is sent to DeepL for translation and nowhere else. Do not log it or persist it.
 - Clipboard text shown because nothing was selected may be private (a password, for example). Never send it before the user asks for it or edits it.
+- A copy that comes late, after the popup opened, is only taken when it is surely the one Glose asked for (`PendingCopy` in `src/win.rs`). When in doubt, leave the clipboard alone: it may hold something the user just copied.
 - When capturing the selection, restore the user's previous clipboard contents afterwards (all formats, not only text).
 - Never commit secrets, API keys, tokens or personal data, including in tests, examples and screenshots.
 
@@ -121,3 +122,4 @@ There are no automated tests for the Win32 and UI behavior yet. After a change t
 11. Idle private memory is still under 15 MB.
 12. In Windows Terminal, pressing the hotkey with nothing selected while a command runs does not stop it.
 13. Pressing the hotkey with nothing selected shows the clipboard text without translating it, until **Translate** or Ctrl+Enter is pressed.
+14. With an application that takes 1 or 2 seconds to copy (a very large selection in a spreadsheet, for example), the popup opens at once, then translates the selection when it comes, and the clipboard is restored.

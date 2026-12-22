@@ -7,7 +7,7 @@ use windows_sys::Win32::Graphics::Dwm::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::Security::Credentials::*;
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
     GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows_sys::Win32::System::Memory::{
@@ -16,6 +16,7 @@ use windows_sys::Win32::System::Memory::{
 use windows_sys::Win32::System::Ole::{
     CF_BITMAP, CF_DSPBITMAP, CF_DSPENHMETAFILE, CF_DSPMETAFILEPICT, CF_ENHMETAFILE, CF_GDIOBJFIRST,
     CF_GDIOBJLAST, CF_METAFILEPICT, CF_OWNERDISPLAY, CF_PALETTE, CF_PRIVATEFIRST, CF_PRIVATELAST,
+    CF_UNICODETEXT,
 };
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
@@ -278,27 +279,130 @@ fn save_clipboard() -> Option<ClipboardContents> {
 
 /// Puts saved contents back on the clipboard, keeping them out of the clipboard
 /// history (Win+V) and cloud sync, which already have them from when they were copied.
-fn restore_clipboard(saved: &ClipboardContents) {
-    let Some(lock) = ClipboardLock::open() else {
-        return;
-    };
+fn restore_clipboard(lock: &ClipboardLock, saved: &ClipboardContents) {
     unsafe { EmptyClipboard() };
     if saved.is_empty() {
         return;
     }
     for (format, data) in saved {
-        set_clipboard_data(&lock, *format, data);
+        set_clipboard_data(lock, *format, data);
     }
     for name in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
         let format = unsafe { RegisterClipboardFormatW(wide(name).as_ptr()) };
         if format != 0 {
-            set_clipboard_data(&lock, format, &0u32.to_ne_bytes());
+            set_clipboard_data(lock, format, &0u32.to_ne_bytes());
         }
     }
 }
 
 fn clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
+}
+
+/// Reads the text just copied and puts the saved contents back, without letting go of the
+/// clipboard in between.
+fn take_copy(lock: &ClipboardLock, saved: &ClipboardContents) -> Option<String> {
+    let text = clipboard_data(lock, u32::from(CF_UNICODETEXT)).map(|data| {
+        let units: Vec<u16> = data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&c| u16::from_ne_bytes(c))
+            .take_while(|&u| u != 0)
+            .collect();
+        String::from_utf16_lossy(&units)
+    });
+    restore_clipboard(lock, saved);
+    text
+}
+
+fn clipboard_sequence() -> u32 {
+    unsafe { GetClipboardSequenceNumber() }
+}
+
+/// Process of a window, or 0 if there is none.
+fn window_process(hwnd: HWND) -> u32 {
+    let mut pid = 0;
+    if !hwnd.is_null() {
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    }
+    pid
+}
+
+/// Processes of the foreground window and of the window with the keyboard focus, 0 if there
+/// is none. They can differ: a system process hosts the windows of some Store apps.
+fn front_processes() -> [u32; 2] {
+    unsafe {
+        let mut info: GUITHREADINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+        GetGUIThreadInfo(0, &mut info);
+        [
+            window_process(GetForegroundWindow()),
+            window_process(info.hwndFocus),
+        ]
+    }
+}
+
+/// How long the popup waits for the application to copy its selection.
+const COPY_WAIT: Duration = Duration::from_millis(350);
+/// How long a slower application can still deliver it, once the popup is open.
+const LATE_COPY_WAIT: Duration = Duration::from_secs(3);
+/// Before that, a copy cannot be the user's own: it takes longer to do by hand.
+const MANUAL_COPY_MIN: Duration = Duration::from_secs(1);
+
+/// Copy requested from an application that has not answered yet.
+pub struct PendingCopy {
+    saved: ClipboardContents,
+    /// Clipboard sequence number before the request.
+    sequence: u32,
+    /// `front_processes` of the application.
+    source: [u32; 2],
+    requested: Instant,
+}
+
+impl PendingCopy {
+    fn is_source(&self, pid: u32) -> bool {
+        pid != 0 && self.source.contains(&pid)
+    }
+
+    /// Waits for the application to copy. Returns false after `LATE_COPY_WAIT`, once
+    /// `cancelled` returns true, or as soon as the user may have copied something
+    /// themselves: then the clipboard is theirs, and must be left alone.
+    pub fn arrived(&self, cancelled: impl Fn() -> bool) -> bool {
+        let mut popup_seen = false;
+        while self.requested.elapsed() < LATE_COPY_WAIT && !cancelled() {
+            let front = front_processes();
+            if front.contains(&std::process::id()) {
+                popup_seen = true;
+            } else if front.iter().any(|&pid| self.is_source(pid))
+                && (popup_seen || self.requested.elapsed() > MANUAL_COPY_MIN)
+            {
+                return false; // the user is back in the application
+            }
+            if clipboard_sequence() != self.sequence {
+                return self.is_source(window_process(unsafe { GetClipboardOwner() }));
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        false
+    }
+
+    /// Returns the text of a copy that has `arrived`, if it has any, and restores the
+    /// previous clipboard contents.
+    pub fn take(self) -> Option<String> {
+        // The application may keep the clipboard open while it prepares a large copy.
+        let start = Instant::now();
+        while start.elapsed() < LATE_COPY_WAIT {
+            if let Some(lock) = ClipboardLock::open() {
+                // Something else may have been copied in the meantime.
+                if !self.is_source(window_process(unsafe { GetClipboardOwner() })) {
+                    return None;
+                }
+                return take_copy(&lock, &self.saved);
+            }
+        }
+        None
+    }
 }
 
 /// Text found by `capture_selection`.
@@ -311,14 +415,16 @@ pub enum Captured {
 }
 
 /// Copies the selection of the foreground application (simulated Ctrl+C, or Ctrl+Insert
-/// in terminals) and returns its text. If nothing was copied, returns the current
-/// clipboard text. The previous clipboard contents are restored afterwards.
-pub fn capture_selection() -> Option<Captured> {
+/// in terminals) and returns its text. The previous clipboard contents are restored
+/// afterwards. If nothing was copied in time, returns the current clipboard text, and the
+/// copy that may still come.
+pub fn capture_selection() -> (Option<Captured>, Option<PendingCopy>) {
     // Without a copy of the clipboard it could not be restored: leave it as it is.
     let Some(saved) = save_clipboard() else {
-        return clipboard_text().map(Captured::Clipboard);
+        return (clipboard_text().map(Captured::Clipboard), None);
     };
-    let seq_before = unsafe { GetClipboardSequenceNumber() };
+    let sequence = clipboard_sequence();
+    let source = front_processes();
 
     let copy_key = if foreground_is_terminal() {
         VK_INSERT
@@ -346,25 +452,25 @@ pub fn capture_selection() -> Option<Captured> {
         );
     }
 
-    // Wait for the application to fill the clipboard (~350 ms max).
-    let start = Instant::now();
-    let mut changed = false;
-    while start.elapsed() < Duration::from_millis(350) {
-        if unsafe { GetClipboardSequenceNumber() } != seq_before {
-            changed = true;
+    let requested = Instant::now();
+    while requested.elapsed() < COPY_WAIT {
+        if clipboard_sequence() != sequence {
             std::thread::sleep(Duration::from_millis(15));
-            break;
+            // Not available while the application is still writing to it.
+            if let Some(lock) = ClipboardLock::open() {
+                return (take_copy(&lock, &saved).map(Captured::Selection), None);
+            }
         }
         std::thread::sleep(Duration::from_millis(5));
     }
 
-    let text = clipboard_text();
-    if changed {
-        restore_clipboard(&saved);
-        text.map(Captured::Selection)
-    } else {
-        text.map(Captured::Clipboard)
-    }
+    let pending = PendingCopy {
+        saved,
+        sequence,
+        source,
+        requested,
+    };
+    (clipboard_text().map(Captured::Clipboard), Some(pending))
 }
 
 pub fn cursor_pos() -> (i32, i32) {
@@ -537,15 +643,7 @@ pub fn bring_to_front(hwnd: isize) {
 
 /// True if the foreground window belongs to this process.
 pub fn foreground_is_ours() -> bool {
-    unsafe {
-        let fg = GetForegroundWindow();
-        if fg.is_null() {
-            return false;
-        }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(fg, &mut pid);
-        pid == GetCurrentProcessId()
-    }
+    window_process(unsafe { GetForegroundWindow() }) == std::process::id()
 }
 
 /// Prevents two instances from running at the same time.
