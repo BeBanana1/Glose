@@ -66,7 +66,11 @@ If the project path is very long, linking can fail with `LNK1104`. In that case,
 | File | Role |
 |---|---|
 | `ui/app.slint` | The UI: translation view and settings view |
-| `src/main.rs` | Notification area icon, global hotkey, popup logic, network thread |
+| `src/main.rs` | Entry point: starts everything, handles the global hotkey |
+| `src/app.rs` | Popup logic and UI callbacks |
+| `src/worker.rs` | Network thread |
+| `src/tray.rs` | Notification area icon and menu |
+| `src/config.rs`, `src/hotkey.rs`, `src/languages.rs` | Settings file, hotkey labels, language list |
 | `src/deepl.rs` | DeepL API client |
 | `src/win.rs` | Win32 helpers: selection capture, positioning, Acrylic backdrop, credentials, autostart |
 

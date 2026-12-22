@@ -28,7 +28,13 @@ The first commit message predates this rule and is in French; published history 
 | Path | Purpose |
 |---|---|
 | `ui/app.slint` | The whole UI: translation view and settings view |
-| `src/main.rs` | Entry point, app state, tray icon, global hotkey, popup logic, network worker thread |
+| `src/main.rs` | Entry point: creates everything, handles the global hotkey, runs the event loop |
+| `src/app.rs` | App state, popup logic, selection capture flow, UI callbacks |
+| `src/worker.rs` | Network worker thread: jobs, fallback language |
+| `src/tray.rs` | Notification area icon and its menu |
+| `src/config.rs` | Config file |
+| `src/hotkey.rs` | Hotkey labels and parsing |
+| `src/languages.rs` | Language list and combo box positions |
 | `src/deepl.rs` | DeepL API client (blocking `reqwest`, reused HTTPS connection) |
 | `src/win.rs` | Win32 helpers: selection capture, cursor and monitor geometry, window styling and backdrop, Credential Manager, autostart, single instance |
 | `build.rs` | Compiles the Slint UI with the `fluent` style |
@@ -54,10 +60,10 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 
 ## Architecture rules
 
-- **Never block the UI thread.** Network calls run on the worker thread in `main.rs` and communicate through the `Job` channel. Results come back with `upgrade_in_event_loop` / `invoke_from_event_loop`. Selection capture (`win::capture_selection`) runs on its own short-lived thread.
+- **Never block the UI thread.** Network calls run on the worker thread in `worker.rs` and communicate through the `Job` channel. Results come back with `upgrade_in_event_loop` / `invoke_from_event_loop`. Selection capture (`win::capture_selection`) runs on its own short-lived thread.
 - **Ignore stale results.** Each translation request carries a sequence number; results whose number is not the latest are dropped. Keep this when changing the flow.
 - **Slint objects stay on the main thread.** Background threads only hold `slint::Weak` handles or send closures to the event loop.
-- **Keep `unsafe` in `src/win.rs`.** Use `windows-sys`, keep each `unsafe` block as small as possible, and wrap it in a safe function with a clear contract. No raw Win32 calls in `main.rs` or `deepl.rs`.
+- **Keep `unsafe` in `src/win.rs`.** Use `windows-sys`, keep each `unsafe` block as small as possible, and wrap it in a safe function with a clear contract. No raw Win32 calls anywhere else.
 - **The popup is pre-created and reused.** It is shown and hidden, never destroyed. Do not add work to the show path that is not needed to display it.
 
 ## Performance budget
