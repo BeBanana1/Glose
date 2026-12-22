@@ -20,6 +20,9 @@ use tray_icon::menu::MenuItem;
 /// could use up the monthly quota.
 const MAX_AUTO_CHARS: usize = 5000;
 
+/// The popup stays open at least this long: the focus may still move around when it opens.
+const MIN_OPEN: Duration = Duration::from_millis(800);
+
 pub struct State {
     pub app: AppWindow,
     jobs: Sender<Job>,
@@ -27,9 +30,9 @@ pub struct State {
     config: RefCell<Config>,
     pub has_key: Cell<bool>,
     debounce: Timer,
-    watch: Timer,
+    /// Runs once, to check whether the user left the popup.
+    leave_check: Timer,
     copied: Timer,
-    seen_focus: Cell<bool>,
     shown_at: Cell<Instant>,
     hotkeys: GlobalHotKeyManager,
     current_hotkey: Cell<Option<HotKey>>,
@@ -82,9 +85,8 @@ impl State {
             config: RefCell::new(config),
             has_key: Cell::new(has_key),
             debounce: Timer::default(),
-            watch: Timer::default(),
+            leave_check: Timer::default(),
             copied: Timer::default(),
-            seen_focus: Cell::new(false),
             shown_at: Cell::new(Instant::now()),
             hotkeys,
             current_hotkey: Cell::new(None),
@@ -279,6 +281,7 @@ impl State {
     ) {
         let app = &self.app;
         self.awaiting.take();
+        self.leave_check.stop();
         let settings = settings || !self.has_key.get();
         if settings && app.get_settings_open() && !app.window().is_visible() {
             // Hidden on the settings and shown on them again: `settings-opened` is not called.
@@ -332,19 +335,20 @@ impl State {
         }
         app.invoke_focus_view();
 
-        // Close the popup when the user clicks elsewhere (unless it is pinned).
-        self.seen_focus.set(false);
         self.shown_at.set(Instant::now());
+    }
+
+    /// Another application came to the foreground: closes the popup, unless it is pinned or
+    /// on the settings, or the focus comes back in the meantime.
+    pub fn close_if_left(self: &Rc<Self>) {
+        let wait = MIN_OPEN
+            .saturating_sub(self.shown_at.get().elapsed())
+            .max(Duration::from_millis(50));
         let weak = Rc::downgrade(self);
-        self.watch
-            .start(TimerMode::Repeated, Duration::from_millis(150), move || {
+        self.leave_check
+            .start(TimerMode::SingleShot, wait, move || {
                 let Some(st) = weak.upgrade() else { return };
-                if win::foreground_is_ours() {
-                    st.seen_focus.set(true);
-                } else if st.seen_focus.get()
-                    && !st.app.get_pinned()
-                    && !st.app.get_settings_open()
-                    && st.shown_at.get().elapsed() > Duration::from_millis(800)
+                if !win::foreground_is_ours() && !st.app.get_pinned() && !st.app.get_settings_open()
                 {
                     st.hide_popup();
                 }
@@ -395,7 +399,7 @@ impl State {
     }
 
     pub fn hide_popup(&self) {
-        self.watch.stop();
+        self.leave_check.stop();
         self.awaiting.take();
         // Popup closed while recording a hotkey: restore the current one.
         if self.app.get_recording() {

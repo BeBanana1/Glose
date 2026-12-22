@@ -537,6 +537,14 @@ pub fn on_setting_change(f: fn()) {
     let _ = ON_SETTING_CHANGE.set(f);
 }
 
+static ON_DEACTIVATE: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// Calls `f` on the UI thread each time another application takes the place of Glose in the
+/// foreground, once the popup has been styled with `style_popup`.
+pub fn on_deactivate(f: fn()) {
+    let _ = ON_DEACTIVATE.set(f);
+}
+
 const POPUP_SUBCLASS_ID: usize = 0x676C6F73; // "glos"
 
 /// No caption, system menu or caption buttons on the popup.
@@ -575,6 +583,11 @@ unsafe extern "system" fn popup_subclass(
             WM_NCPAINT => return 0,
             WM_SETTINGCHANGE => {
                 if let Some(f) = ON_SETTING_CHANGE.get() {
+                    f();
+                }
+            }
+            WM_ACTIVATEAPP if wparam == 0 => {
+                if let Some(f) = ON_DEACTIVATE.get() {
                     f();
                 }
             }

@@ -89,6 +89,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     win::on_setting_change(|| {
         let _ = slint::invoke_from_event_loop(|| with_state(|st| st.apply_theme()));
     });
+    // Deferred, so that the other application is in the foreground by then.
+    win::on_deactivate(|| {
+        let _ = slint::invoke_from_event_loop(|| with_state(|st| st.close_if_left()));
+    });
     // If the saved hotkey is taken, fall back to the default one for this session only:
     // the saved one may be free again at the next start.
     if state.register_hotkey(&hk_label).is_err() {
