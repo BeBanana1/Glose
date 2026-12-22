@@ -37,6 +37,7 @@ The first commit message predates this rule and is in French; published history 
 | `src/languages.rs` | Language list and combo box positions |
 | `src/deepl.rs` | DeepL API client (blocking `reqwest`, reused HTTPS connection) |
 | `src/win.rs` | Win32 helpers: selection capture, cursor and monitor geometry, window styling and backdrop, Credential Manager, autostart, single instance |
+| `.github/workflows/ci.yml` | Checks run by GitHub Actions |
 | `build.rs` | Compiles the Slint UI with the `fluent` style |
 | `dist/` | Local copy of the release executable (git-ignored) |
 
@@ -56,6 +57,8 @@ cargo clippy --release --all-targets
 cargo test --release
 cargo build --release
 ```
+
+GitHub Actions runs the same checks on every push and pull request (`.github/workflows/ci.yml`), and refuses any warning.
 
 If linking fails with `LNK1104`, the project path is too long for MSVC: set `CARGO_TARGET_DIR` to a short path.
 
