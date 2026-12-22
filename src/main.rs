@@ -622,6 +622,11 @@ impl State {
         self.app.set_theme_index(theme_index(&cfg.theme) as i32);
     }
 
+    /// Asks DeepL for the characters used this month, shown in the settings view.
+    fn refresh_usage(&self) {
+        let _ = self.jobs.send(Job::Usage);
+    }
+
     /// Applies the theme from the config to the UI colors and to the backdrop tint.
     /// "system" is read from the Windows setting each time, so that both always agree,
     /// even after Windows switched themes while Glose was running.
@@ -648,7 +653,12 @@ impl State {
         settings: bool,
     ) {
         let app = &self.app;
-        app.set_settings_open(settings || !self.has_key.get());
+        let settings = settings || !self.has_key.get();
+        if settings && app.get_settings_open() && !app.window().is_visible() {
+            // Hidden on the settings and shown on them again: `settings-opened` is not called.
+            self.refresh_usage();
+        }
+        app.set_settings_open(settings);
         // Each new opening starts from the default languages.
         let mut retranslate = !app.window().is_visible() && self.reset_languages();
         let (text, from_clipboard) = match &captured {
@@ -816,7 +826,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let has_key = !key.trim().is_empty();
     if has_key {
         let _ = tx.send(Job::SetKey(key));
-        let _ = tx.send(Job::Usage); // also warms up the connection
     }
 
     // Global hotkey manager and menu item, created before the state that owns them.
@@ -944,6 +953,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.on_settings_opened(move || {
         if let Some(st) = weak.upgrade() {
             st.sync_settings();
+            st.refresh_usage();
         }
     });
 

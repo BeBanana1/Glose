@@ -97,7 +97,7 @@ impl DeepL {
         })
     }
 
-    /// Returns (used, limit). Also used to warm up the TLS connection.
+    /// Returns the characters (used, allowed) this month.
     pub fn usage(&self) -> Result<(u64, u64), String> {
         let resp = self
             .http
