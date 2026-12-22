@@ -52,7 +52,8 @@ Before every commit, all of these must pass with no warnings:
 
 ```powershell
 cargo fmt --check
-cargo clippy --release
+cargo clippy --release --all-targets
+cargo test --release
 cargo build --release
 ```
 
@@ -113,7 +114,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 
 ## Manual test checklist
 
-There are no automated tests for the Win32 and UI behavior yet. After a change that touches them, check by hand:
+The unit tests (`cargo test --release`) cover the logic that needs neither Windows nor the network, and must stay that way: they never touch the real clipboard, credential, registry or config file. There are no automated tests for the Win32 and UI behavior. After a change that touches them, check by hand:
 
 1. First launch with no API key opens the settings view.
 2. Saving a valid key shows the monthly usage; an invalid key shows a clear error; saving an empty field removes the key.

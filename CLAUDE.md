@@ -35,7 +35,7 @@ The rules below are specific to Claude (Claude Code and other Claude-based agent
 
 ## Working style
 
-- Run `cargo fmt --check`, `cargo clippy --release` and `cargo build --release` before every commit, and fix all warnings.
+- Run `cargo fmt --check`, `cargo clippy --release --all-targets`, `cargo test --release` and `cargo build --release` before every commit, and fix all warnings.
 - Measure idle private memory (`(Get-Process Glose).PrivateMemorySize64`) after any change that could affect it, and report it.
 - Keep commits small and logical, as described in AGENTS.md.
 - **Standing permission to commit and push:** when you finish a task the user asked for and the checks pass, commit it and push to `origin` without asking. This counts as the explicit request AGENTS.md requires for pushing. It does not cover force-pushes, rewriting published history, releases or repository settings.

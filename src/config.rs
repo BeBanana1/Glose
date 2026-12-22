@@ -45,14 +45,63 @@ pub fn config_path() -> Option<PathBuf> {
 pub fn load_config() -> Config {
     config_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
-        // Some editors save UTF-8 with a byte order mark, which JSON does not allow.
-        .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
+        .and_then(|s| parse_config(&s))
         .unwrap_or_default()
+}
+
+fn parse_config(json: &str) -> Option<Config> {
+    // Some editors save UTF-8 with a byte order mark, which JSON does not allow.
+    serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()
 }
 
 pub fn save_config(c: &Config) {
     if let Some(p) = config_path() {
         let _ = std::fs::create_dir_all(p.parent().unwrap());
         let _ = std::fs::write(p, serde_json::to_string_pretty(c).unwrap());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_fields_take_their_default() {
+        let c = parse_config(r#"{ "target": "DE" }"#).unwrap();
+        assert_eq!(c.target, "DE");
+        assert_eq!(c.source, "");
+        assert_eq!(c.secondary, "EN-US");
+        assert_eq!(c.hotkey, DEFAULT_HOTKEY);
+        assert_eq!(c.theme, "system");
+    }
+
+    #[test]
+    fn unknown_fields_and_a_byte_order_mark_are_accepted() {
+        let c = parse_config("\u{feff}{ \"theme\": \"dark\", \"from_the_future\": 1 }").unwrap();
+        assert_eq!(theme_index(&c.theme), 2);
+    }
+
+    #[test]
+    fn invalid_json_is_refused() {
+        assert!(parse_config("{ target: DE").is_none());
+    }
+
+    #[test]
+    fn a_saved_config_loads_unchanged() {
+        let saved = Config {
+            source: "EN".into(),
+            target: "PT-BR".into(),
+            secondary: "FR".into(),
+            hotkey: "Win+F2".into(),
+            theme: "light".into(),
+        };
+        let json = serde_json::to_string_pretty(&saved).unwrap();
+        let loaded = parse_config(&json).unwrap();
+        assert_eq!(serde_json::to_string_pretty(&loaded).unwrap(), json);
+    }
+
+    #[test]
+    fn an_unknown_theme_follows_windows() {
+        assert_eq!(theme_index("sepia"), 0);
     }
 }

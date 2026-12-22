@@ -115,3 +115,81 @@ pub fn parse_hotkey(s: &str) -> Option<HotKey> {
         code,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn modifiers(ctrl: bool, alt: bool, shift: bool, win: bool) -> win::Modifiers {
+        win::Modifiers {
+            ctrl,
+            alt,
+            shift,
+            win,
+        }
+    }
+
+    #[test]
+    fn the_default_hotkey_is_valid() {
+        assert_eq!(
+            parse_hotkey(DEFAULT_HOTKEY),
+            Some(HotKey::new(
+                Some(Modifiers::CONTROL | Modifiers::ALT),
+                Code::KeyD
+            ))
+        );
+    }
+
+    #[test]
+    fn labels_list_the_modifiers_in_order() {
+        assert_eq!(
+            hotkey_label(&modifiers(true, true, true, true), "D"),
+            "Ctrl+Alt+Shift+Win+D"
+        );
+        assert_eq!(
+            hotkey_label(&modifiers(false, false, false, false), "F5"),
+            "F5"
+        );
+    }
+
+    #[test]
+    fn every_key_that_can_be_recorded_can_be_registered() {
+        let keys = ('A'..='Z')
+            .chain('0'..='9')
+            .map(String::from)
+            .chain((1..=12).map(|n| format!("F{n}")))
+            .chain(["Space".to_string()]);
+        let mut seen = Vec::new();
+        for key in keys {
+            let label = hotkey_label(&modifiers(true, false, false, false), &key);
+            let hotkey = parse_hotkey(&label).unwrap_or_else(|| panic!("{label} is refused"));
+            assert!(!seen.contains(&hotkey), "{label} is another hotkey too");
+            seen.push(hotkey);
+        }
+    }
+
+    #[test]
+    fn keys_that_type_text_need_a_modifier() {
+        assert!(parse_hotkey("D").is_none());
+        assert!(parse_hotkey("Shift+D").is_none());
+        assert!(parse_hotkey("Shift+Space").is_none());
+        assert!(parse_hotkey("F5").is_some());
+        assert!(parse_hotkey("Win+D").is_some());
+    }
+
+    #[test]
+    fn french_labels_of_older_versions_still_work() {
+        assert_eq!(
+            parse_hotkey("Ctrl+Maj+Espace"),
+            parse_hotkey("Ctrl+Shift+Space")
+        );
+        assert!(parse_hotkey("Ctrl+Maj+Espace").is_some());
+    }
+
+    #[test]
+    fn incomplete_or_unknown_hotkeys_are_refused() {
+        for label in ["", "Ctrl", "Ctrl+", "Ctrl+F13", "Ctrl+€"] {
+            assert!(parse_hotkey(label).is_none(), "{label:?} is accepted");
+        }
+    }
+}

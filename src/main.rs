@@ -1,4 +1,5 @@
-#![windows_subsystem = "windows"]
+// The test runner needs a console to print its results.
+#![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod app;
 mod config;

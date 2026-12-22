@@ -105,3 +105,59 @@ pub fn detected_name(code: &str) -> String {
         .map(|(_, n)| n.split(" (").next().unwrap_or(n).to_string())
         .unwrap_or(base)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn target_codes_and_positions_match() {
+        for (i, (code, _)) in LANGS.iter().enumerate() {
+            assert_eq!(lang_index(code), i);
+            assert_eq!(target_code(i as i32), *code);
+        }
+    }
+
+    #[test]
+    fn positions_out_of_range_give_the_first_target() {
+        assert_eq!(target_code(-1), LANGS[0].0);
+        assert_eq!(target_code(LANGS.len() as i32), LANGS[0].0);
+        assert_eq!(lang_index("XX"), 0);
+    }
+
+    #[test]
+    fn source_codes_and_positions_match() {
+        assert_eq!(source_code(0), "", "the first row detects the language");
+        assert_eq!(source_index(""), 0);
+        for (i, code) in source_codes().iter().enumerate() {
+            assert_eq!(source_index(code), i + 1);
+            assert_eq!(source_code(i as i32 + 1), *code);
+        }
+    }
+
+    #[test]
+    fn variants_of_a_language_are_one_source() {
+        let codes = source_codes();
+        assert_eq!(codes.iter().filter(|c| **c == "EN").count(), 1);
+        assert!(!codes.contains(&"EN-US"));
+    }
+
+    #[test]
+    fn swapping_prefers_the_variant_of_the_user() {
+        assert_eq!(target_index_for("EN", "EN-GB"), Some(lang_index("EN-GB")));
+        assert_eq!(target_index_for("EN", "FR"), Some(lang_index("EN-US")));
+        assert_eq!(target_index_for("en", "FR"), Some(lang_index("EN-US")));
+        assert_eq!(target_index_for("XX", "FR"), None);
+    }
+
+    #[test]
+    fn detected_names_leave_out_the_variant() {
+        assert_eq!(detected_name("EN"), "English");
+        assert_eq!(detected_name("pt"), "Portuguese");
+        assert_eq!(
+            detected_name("BG"),
+            "BG",
+            "a language missing from the list"
+        );
+    }
+}
