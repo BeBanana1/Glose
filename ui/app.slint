@@ -3,9 +3,17 @@ import { Button, CheckBox, ComboBox, TextEdit, LineEdit, Palette, Spinner } from
 // Small borderless icon button (icon font glyph) with a hover state.
 component IconButton inherits Rectangle {
     in property <string> icon;
-    in property <string> tooltip;
+    // Shown on hover, and read by screen readers.
+    in property <string> label;
+    // A button that stays on until it is clicked again.
+    in property <bool> toggle: false;
     in property <bool> active: false;
     callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: root.toggle;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
     width: 28px;
     height: 28px;
     border-radius: 6px;
@@ -14,6 +22,7 @@ component IconButton inherits Rectangle {
         : active ? Palette.accent-background.transparentize(0.75) : transparent;
     animate background { duration: 120ms; }
     Text {
+        accessible-role: none;
         text: root.icon;
         font-size: 14px;
         font-family: "Segoe Fluent Icons";
@@ -23,6 +32,10 @@ component IconButton inherits Rectangle {
     }
     ta := TouchArea {
         clicked => { root.clicked(); }
+    }
+    // After the touch area, which would keep the pointer events for itself.
+    Tooltip {
+        text: @markdown("\{root.label}");
     }
 }
 
@@ -191,16 +204,21 @@ export component AppWindow inherits Window {
 
                     IconButton {
                         icon: root.pinned ? "\u{E840}" : "\u{E718}";
+                        label: "Keep open";
+                        toggle: true;
                         active: root.pinned;
                         clicked => { root.pinned = !root.pinned; }
                     }
                     IconButton {
                         icon: "\u{E713}";
+                        label: "Settings";
+                        toggle: true;
                         active: root.settings-open;
                         clicked => { root.settings-open = !root.settings-open; }
                     }
                     IconButton {
                         icon: "\u{E711}";
+                        label: "Close";
                         clicked => { root.dismiss(); }
                     }
                 }
@@ -222,7 +240,7 @@ export component AppWindow inherits Window {
                         IconButton {
                             y: (parent.height - self.height) / 2;
                             icon: "\u{E8AB}";
-                            tooltip: "Swap languages";
+                            label: "Swap languages";
                             clicked => { root.swap-languages(); }
                         }
                         ComboBox {

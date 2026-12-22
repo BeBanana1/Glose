@@ -98,6 +98,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 
 - Use the Slint `fluent` style and the `Palette` global for colors, so light and dark themes keep working. Check both themes after any UI change.
 - Icons use the **Segoe Fluent Icons** font. The software renderer has no emoji fallback: emoji and other symbol characters render as empty boxes.
+- Every icon button needs a `label`: it is its tooltip and its name for screen readers.
 - Keep the popup keyboard-friendly: Escape closes it, focus lands in the source text box when it opens.
 - UI text is English (see [Language](#language)), short and plain.
 
