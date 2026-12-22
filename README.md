@@ -15,6 +15,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 - **26 target languages**, a button to swap the direction and a button to copy the result.
 - **Windows 11 look**: Fluent light and dark themes (following Windows, or set in the settings), rounded corners, translucent Acrylic backdrop.
 - **Lightweight**: a few MB of private memory when idle, a pre-loaded popup that opens instantly, a reused HTTPS connection.
+- **Proxy settings of Windows** used automatically.
 - **Start with Windows** (optional).
 - **API key stored safely** in Windows Credential Manager.
 
@@ -72,6 +73,7 @@ If the project path is very long, linking can fail with `LNK1104`. In that case,
 | `src/tray.rs` | Notification area icon and menu |
 | `src/config.rs`, `src/hotkey.rs`, `src/languages.rs` | Settings file, hotkey labels, language list |
 | `src/deepl.rs` | DeepL API client |
+| `src/win/http.rs` | HTTPS client, on the one built into Windows |
 | `src/win.rs` | Win32 helpers: selection capture, positioning, Acrylic backdrop, credentials, autostart |
 
 Contribution rules (for humans and AI agents) are in [AGENTS.md](AGENTS.md).

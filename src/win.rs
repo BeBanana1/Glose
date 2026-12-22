@@ -1,5 +1,7 @@
 //! Small Win32 helpers: selection, cursor, windows, credentials, autostart.
 
+pub mod http;
+
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::*;
