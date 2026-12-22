@@ -21,6 +21,10 @@ slint::include_modules!();
 
 const DEFAULT_HOTKEY: &str = "Ctrl+Alt+D";
 
+/// Longest text translated without asking first. A whole document selected by mistake
+/// could use up the monthly quota.
+const MAX_AUTO_CHARS: usize = 5000;
+
 fn default_hotkey() -> String {
     DEFAULT_HOTKEY.to_string()
 }
@@ -501,6 +505,20 @@ impl State {
         }
     }
 
+    /// Same, for a translation the user did not explicitly ask for: a new selection, a pause
+    /// in the typing... A very long text then waits for the user.
+    fn translate_auto(&self) {
+        let count = self.app.get_source_text().chars().count();
+        if count > MAX_AUTO_CHARS && !self.app.get_unsent() {
+            self.hold(&format!(
+                "{} characters, not sent yet",
+                fmt_num(count as u64)
+            ));
+        } else {
+            self.translate_unless_held();
+        }
+    }
+
     fn translate_now(&self) {
         self.debounce.stop();
         self.app.set_unsent(false);
@@ -660,7 +678,7 @@ impl State {
             }
         }
         if retranslate {
-            self.translate_unless_held();
+            self.translate_auto();
         }
 
         // Place it next to the cursor, without going off screen.
@@ -868,11 +886,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // ---- UI callbacks
     let weak = Rc::downgrade(&state);
-    app.on_source_edited(move |_| {
+    app.on_source_edited(move |text| {
         let Some(st) = weak.upgrade() else { return };
         if st.app.get_unsent() {
             st.app.set_unsent(false);
             st.app.set_status("".into());
+        }
+        if text.chars().count() > MAX_AUTO_CHARS {
+            st.translate_auto(); // puts it on hold: no need to wait for a pause
+            return;
         }
         let w = Rc::downgrade(&st);
         st.debounce.start(
@@ -880,7 +902,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Duration::from_millis(350),
             move || {
                 if let Some(st) = w.upgrade() {
-                    st.translate_now();
+                    st.translate_auto();
                 }
             },
         );
@@ -1002,7 +1024,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if !key_changed {
             st.app.set_settings_open(false);
         }
-        st.translate_unless_held();
+        st.translate_auto();
     });
 
     // ---- recording a new hotkey
