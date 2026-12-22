@@ -50,6 +50,8 @@ export component AppWindow inherits Window {
     in property <string> status;
     in property <bool> status-is-error;
     in property <bool> copied;
+    // The source text waits for the user to press Translate before it is sent to DeepL.
+    in property <bool> unsent;
     in-out property <bool> pinned;
     in property <string> hotkey-text;
 
@@ -72,6 +74,7 @@ export component AppWindow inherits Window {
     // --- Callbacks ---
     callback source-edited(string);
     callback languages-changed();
+    callback translate-clicked();
     callback copy-result();
     callback dismiss();
     callback save-settings();
@@ -99,6 +102,10 @@ export component AppWindow inherits Window {
         }
     }
 
+    public function select-source() {
+        source-edit.select-all();
+    }
+
     changed settings-open => {
         if (root.settings-open) {
             root.settings-opened();
@@ -118,6 +125,11 @@ export component AppWindow inherits Window {
                 } else {
                     root.dismiss();
                 }
+                return accept;
+            }
+            // Ctrl+Enter, which the text boxes leave alone, presses the Translate button.
+            if (event.text == Key.Return && event.modifiers.control && root.unsent && !root.settings-open) {
+                root.translate-clicked();
                 return accept;
             }
             reject
@@ -243,10 +255,16 @@ export component AppWindow inherits Window {
                             color: root.status-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
                         }
                         Button {
-                            text: root.copied ? "Copied" : "Copy";
+                            text: root.unsent ? "Translate" : root.copied ? "Copied" : "Copy";
                             primary: true;
-                            enabled: root.result-text != "";
-                            clicked => { root.copy-result(); }
+                            enabled: root.unsent || root.result-text != "";
+                            clicked => {
+                                if (root.unsent) {
+                                    root.translate-clicked();
+                                } else {
+                                    root.copy-result();
+                                }
+                            }
                         }
                     }
                 }

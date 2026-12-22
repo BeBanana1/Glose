@@ -479,8 +479,31 @@ fn hwnd(app: &AppWindow) -> Option<isize> {
 }
 
 impl State {
+    /// Keeps the source text on screen without sending it to DeepL, until the user asks for
+    /// it with the Translate button. `status` tells why.
+    fn hold(&self, status: &str) {
+        self.debounce.stop();
+        // Also drops any translation still in flight.
+        self.latest.fetch_add(1, Ordering::SeqCst);
+        if self.app.get_result_text().is_empty() {
+            self.set_detected(None);
+        }
+        self.app.set_busy(false);
+        self.app.set_status_is_error(false);
+        self.app.set_status(status.into());
+        self.app.set_unsent(true);
+    }
+
+    /// Translates the source text, unless it is waiting for the user (see `hold`).
+    fn translate_unless_held(&self) {
+        if !self.app.get_unsent() {
+            self.translate_now();
+        }
+    }
+
     fn translate_now(&self) {
         self.debounce.stop();
+        self.app.set_unsent(false);
         let text = self.app.get_source_text().to_string();
         let source = source_code(self.app.get_source_index());
         if !source.is_empty() {
@@ -609,21 +632,35 @@ impl State {
 
     /// Shows the popup next to `cursor`, on the settings if `settings` is true or there is
     /// no API key yet, otherwise on the translation view, whichever view was open before.
-    fn show_popup(self: &Rc<Self>, text: Option<String>, cursor: (i32, i32), settings: bool) {
+    /// A captured selection is translated right away. Clipboard text is only shown: it is
+    /// sent to DeepL when the user asks for it.
+    fn show_popup(
+        self: &Rc<Self>,
+        captured: Option<win::Captured>,
+        cursor: (i32, i32),
+        settings: bool,
+    ) {
         let app = &self.app;
         app.set_settings_open(settings || !self.has_key.get());
         // Each new opening starts from the default languages.
         let mut retranslate = !app.window().is_visible() && self.reset_languages();
-        if let Some(t) = text {
-            let t = t.trim().to_string();
-            if !t.is_empty() {
-                app.set_source_text(t.into());
-                app.set_result_text("".into());
+        let (text, from_clipboard) = match &captured {
+            Some(win::Captured::Selection(t)) => (t.trim(), false),
+            Some(win::Captured::Clipboard(t)) => (t.trim(), true),
+            None => ("", false),
+        };
+        if !text.is_empty() {
+            app.set_source_text(text.into());
+            app.set_result_text("".into());
+            if from_clipboard {
+                self.hold("Clipboard text, not sent yet");
+            } else {
+                app.set_unsent(false);
                 retranslate = true;
             }
         }
         if retranslate {
-            self.translate_now();
+            self.translate_unless_held();
         }
 
         // Place it next to the cursor, without going off screen.
@@ -651,6 +688,10 @@ impl State {
             win::bring_to_front(h);
         }
         app.invoke_focus_view();
+        if from_clipboard && !app.get_settings_open() {
+            // Typing then replaces the clipboard text, instead of adding to it and sending both.
+            app.invoke_select_source();
+        }
 
         // Close the popup when the user clicks elsewhere (unless it is pinned).
         self.seen_focus.set(false);
@@ -829,6 +870,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = Rc::downgrade(&state);
     app.on_source_edited(move |_| {
         let Some(st) = weak.upgrade() else { return };
+        if st.app.get_unsent() {
+            st.app.set_unsent(false);
+            st.app.set_status("".into());
+        }
         let w = Rc::downgrade(&st);
         st.debounce.start(
             TimerMode::SingleShot,
@@ -843,6 +888,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let weak = Rc::downgrade(&state);
     app.on_languages_changed(move || {
+        if let Some(st) = weak.upgrade() {
+            st.translate_unless_held();
+        }
+    });
+
+    let weak = Rc::downgrade(&state);
+    app.on_translate_clicked(move || {
         if let Some(st) = weak.upgrade() {
             st.translate_now();
         }
@@ -872,8 +924,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         app.set_target_index(new_target as i32);
         if !result.is_empty() {
             app.set_source_text(result);
+            app.set_unsent(false);
         }
-        st.translate_now();
+        st.translate_unless_held();
     });
 
     let weak = Rc::downgrade(&state);
@@ -949,7 +1002,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if !key_changed {
             st.app.set_settings_open(false);
         }
-        st.translate_now();
+        st.translate_unless_held();
     });
 
     // ---- recording a new hotkey
@@ -1037,10 +1090,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = jobs.send(Job::Warm);
         std::thread::spawn(|| {
             let cursor = win::cursor_pos();
-            let text = win::capture_selection();
+            let captured = win::capture_selection();
             CAPTURING.store(false, Ordering::SeqCst);
             let _ = slint::invoke_from_event_loop(move || {
-                with_state(|st| st.show_popup(text, cursor, false))
+                with_state(|st| st.show_popup(captured, cursor, false))
             });
         });
     }));

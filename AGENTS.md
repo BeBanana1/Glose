@@ -72,6 +72,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 - The DeepL API key is stored **only** in Windows Credential Manager (target `Glose/DeepL-API-Key`). Never write it to the config file, logs, error messages, the clipboard or the repository.
 - The only network destination is the DeepL API (`api.deepl.com` or `api-free.deepl.com`). No telemetry, analytics, update checks or other remote calls.
 - Text captured from the user's selection is sent to DeepL for translation and nowhere else. Do not log it or persist it.
+- Clipboard text shown because nothing was selected may be private (a password, for example). Never send it before the user asks for it or edits it.
 - When capturing the selection, restore the user's previous clipboard contents afterwards (all formats, not only text).
 - Never commit secrets, API keys, tokens or personal data, including in tests, examples and screenshots.
 
@@ -119,3 +120,4 @@ There are no automated tests for the Win32 and UI behavior yet. After a change t
 10. The UI looks right in both light and dark Windows themes, with the Acrylic backdrop on Windows 11.
 11. Idle private memory is still under 15 MB.
 12. In Windows Terminal, pressing the hotkey with nothing selected while a command runs does not stop it.
+13. Pressing the hotkey with nothing selected shows the clipboard text without translating it, until **Translate** or Ctrl+Enter is pressed.

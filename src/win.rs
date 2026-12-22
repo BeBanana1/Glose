@@ -301,13 +301,22 @@ fn clipboard_text() -> Option<String> {
     arboard::Clipboard::new().ok()?.get_text().ok()
 }
 
+/// Text found by `capture_selection`.
+pub enum Captured {
+    /// Just copied from the foreground application: the user's selection.
+    Selection(String),
+    /// Nothing was copied, so this is what the clipboard already held. The user did not
+    /// pick it, and it may be private, such as a password.
+    Clipboard(String),
+}
+
 /// Copies the selection of the foreground application (simulated Ctrl+C, or Ctrl+Insert
 /// in terminals) and returns its text. If nothing was copied, returns the current
 /// clipboard text. The previous clipboard contents are restored afterwards.
-pub fn capture_selection() -> Option<String> {
-    // Without a copy of the clipboard it could not be restored: translate it as it is.
+pub fn capture_selection() -> Option<Captured> {
+    // Without a copy of the clipboard it could not be restored: leave it as it is.
     let Some(saved) = save_clipboard() else {
-        return clipboard_text();
+        return clipboard_text().map(Captured::Clipboard);
     };
     let seq_before = unsafe { GetClipboardSequenceNumber() };
 
@@ -352,8 +361,10 @@ pub fn capture_selection() -> Option<String> {
     let text = clipboard_text();
     if changed {
         restore_clipboard(&saved);
+        text.map(Captured::Selection)
+    } else {
+        text.map(Captured::Clipboard)
     }
-    text
 }
 
 pub fn cursor_pos() -> (i32, i32) {
