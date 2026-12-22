@@ -76,6 +76,9 @@ export component AppWindow inherits Window {
     callback languages-changed();
     callback translate-clicked();
     callback copy-result();
+    // Copies the result and closes the popup, unless it is pinned. Does nothing as long as
+    // the result is not the translation of the current text.
+    callback copy-and-close();
     callback dismiss();
     callback save-settings();
     callback settings-opened();
@@ -141,9 +144,14 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
-            // Ctrl+Enter, which the text boxes leave alone, presses the Translate button.
-            if (event.text == Key.Return && event.modifiers.control && root.unsent && !root.settings-open) {
-                root.translate-unsent();
+            // Ctrl+Enter, which the text boxes leave alone, presses the Translate button if it
+            // is there. Otherwise it takes the result.
+            if (event.text == Key.Return && event.modifiers.control && !root.settings-open) {
+                if (root.unsent) {
+                    root.translate-unsent();
+                } else {
+                    root.copy-and-close();
+                }
                 return accept;
             }
             reject

@@ -29,7 +29,8 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 1. Run `Glose.exe`. On first launch the settings open: paste your API key and click **Save**.
 2. Select text in any application, then press **Ctrl+Alt+D**.
 3. The popup opens next to the cursor with the translation. You can edit the source text, change the source or target language, or copy the result. Each new opening starts from the default languages, on the translation view.
-4. **Escape** or clicking elsewhere closes the popup. Once pinned, it stays open when you click elsewhere, and keeps its place when you translate something else.
+4. **Ctrl+Enter** copies the translation and closes the popup, ready to paste (a pinned popup stays open).
+5. **Escape** or clicking elsewhere closes the popup. Once pinned, it stays open when you click elsewhere, and keeps its place when you translate something else.
 
 If nothing is selected, the popup opens with the clipboard text, without sending it to DeepL: click **Translate** or press **Ctrl+Enter** to translate it, or type over it. Editing it also translates it. If the application was only slow to copy (up to 3 seconds), its selection then replaces that text and is translated. Texts over 5,000 characters wait for **Translate** too, so that a whole document selected by mistake does not use up your quota. In Windows Terminal, the console and Git Bash, Glose copies with Ctrl+Insert instead of Ctrl+C, so pressing the hotkey never stops a running command. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
 

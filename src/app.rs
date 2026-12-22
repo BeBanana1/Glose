@@ -387,6 +387,39 @@ impl State {
         app.invoke_select_unsent();
     }
 
+    /// True if the result on screen is the translation of the text on screen. The previous
+    /// one stays there while the user types, during a request and after an error.
+    fn result_is_current(&self) -> bool {
+        !self.app.get_result_text().is_empty()
+            && !self.app.get_unsent()
+            && !self.app.get_busy()
+            && !self.app.get_status_is_error()
+            && !self.debounce.running()
+    }
+
+    /// Copies the result, and says so on the button for a moment. Returns true if it worked.
+    fn copy_result(&self) -> bool {
+        let text = self.app.get_result_text().to_string();
+        if arboard::Clipboard::new()
+            .and_then(|mut c| c.set_text(text))
+            .is_err()
+        {
+            return false;
+        }
+        self.app.set_copied(true);
+        let w = self.app.as_weak();
+        self.copied.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(1200),
+            move || {
+                if let Some(a) = w.upgrade() {
+                    a.set_copied(false);
+                }
+            },
+        );
+        true
+    }
+
     /// Registers a new global hotkey. On failure, the previous one is restored.
     /// The config is left unchanged.
     pub fn register_hotkey(&self, label: &str) -> Result<(), String> {
@@ -542,20 +575,16 @@ pub fn connect_callbacks(state: &Rc<State>) {
 
     let weak = Rc::downgrade(state);
     app.on_copy_result(move || {
+        if let Some(st) = weak.upgrade() {
+            st.copy_result();
+        }
+    });
+
+    let weak = Rc::downgrade(state);
+    app.on_copy_and_close(move || {
         let Some(st) = weak.upgrade() else { return };
-        if let Ok(mut c) = arboard::Clipboard::new() {
-            let _ = c.set_text(st.app.get_result_text().to_string());
-            st.app.set_copied(true);
-            let w = st.app.as_weak();
-            st.copied.start(
-                TimerMode::SingleShot,
-                Duration::from_millis(1200),
-                move || {
-                    if let Some(a) = w.upgrade() {
-                        a.set_copied(false);
-                    }
-                },
-            );
+        if st.result_is_current() && st.copy_result() && !st.app.get_pinned() {
+            st.hide_popup();
         }
     });
 

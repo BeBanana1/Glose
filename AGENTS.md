@@ -125,7 +125,7 @@ The unit tests (`cargo test --release`) cover the logic that needs neither Windo
 3. Selecting text in another app and pressing the hotkey opens the popup near the cursor with the translation.
 4. Text already in the target language is translated to the fallback language.
 5. Editing the source text re-translates after a short pause.
-6. Escape and clicking elsewhere close the popup; the pin keeps it open, and in the same place when the hotkey is pressed again.
+6. Escape and clicking elsewhere close the popup; the pin keeps it open, and in the same place when the hotkey is pressed again. Ctrl+Enter copies the translation and closes the popup.
 7. Launching the executable again while it runs shows the popup instead of starting a second instance.
 8. Changing the hotkey works, and a hotkey already used by another app is rejected with a message.
 9. The autostart option adds and removes the `Glose` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
