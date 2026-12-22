@@ -989,8 +989,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // A new key is checked right away: the settings stay open to show the result.
         let key = st.app.get_api_key().trim().to_string();
         let key_changed = !key.is_empty() && win::cred_read().as_deref() != Some(key.as_str());
+        let mut key_saved = false;
         if key_changed {
             if win::cred_write(&key) {
+                key_saved = true;
                 let _ = st.jobs.send(Job::SetKey(key));
                 let _ = st.jobs.send(Job::Usage);
                 st.has_key.set(true);
@@ -1017,13 +1019,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         save_config(&st.config.borrow());
         st.apply_theme();
-        if defaults_changed {
-            st.reset_languages();
-        }
+        let languages_changed = defaults_changed && st.reset_languages();
         if !key_changed {
             st.app.set_settings_open(false);
         }
-        st.translate_auto();
+        // Each translation counts against the monthly quota: only do it again for other
+        // languages, or after an error that the new key may solve.
+        if languages_changed || (key_saved && st.app.get_status_is_error()) {
+            st.translate_auto();
+        }
     });
 
     // ---- recording a new hotkey
