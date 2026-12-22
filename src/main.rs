@@ -379,8 +379,13 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
             Err(e) => (e, true),
         };
         let _ = ui.upgrade_in_event_loop(move |app| {
-            app.set_usage_text(text.into());
-            app.set_usage_is_error(is_error);
+            with_state(|st| {
+                // The key may have been removed in the meantime.
+                if st.has_key.get() {
+                    app.set_usage_text(text.into());
+                    app.set_usage_is_error(is_error);
+                }
+            });
         });
     };
 
@@ -986,12 +991,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = Rc::downgrade(&state);
     app.on_save_settings(move || {
         let Some(st) = weak.upgrade() else { return };
-        // A new key is checked right away: the settings stay open to show the result.
+        // A new key is checked right away, and an empty field removes the key: the settings
+        // stay open to show the result.
         let key = st.app.get_api_key().trim().to_string();
-        let key_changed = !key.is_empty() && win::cred_read().as_deref() != Some(key.as_str());
+        let key_changed = key != win::cred_read().unwrap_or_default().trim();
         let mut key_saved = false;
         if key_changed {
-            if win::cred_write(&key) {
+            if key.is_empty() {
+                let removed = win::cred_delete();
+                if removed {
+                    let _ = st.jobs.send(Job::SetKey(key));
+                    st.has_key.set(false);
+                }
+                st.app.set_usage_is_error(!removed);
+                st.app.set_usage_text(
+                    if removed {
+                        "API key removed"
+                    } else {
+                        "The key could not be removed from Credential Manager"
+                    }
+                    .into(),
+                );
+            } else if win::cred_write(&key) {
                 key_saved = true;
                 let _ = st.jobs.send(Job::SetKey(key));
                 let _ = st.jobs.send(Job::Usage);

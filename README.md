@@ -34,7 +34,7 @@ If nothing is selected, the popup opens with the clipboard text, without sending
 
 ### Settings
 
-- **DeepL API key**: free keys end with `:fx` and are detected automatically.
+- **DeepL API key**: free keys end with `:fx` and are detected automatically. Clear the field and save to remove the key.
 - **Default languages**: the source (or *Detect language*) and target selected each time the popup opens.
 - **Fallback language**: the target the popup switches to when the text is already in the target language. Text in the fallback language switches back to the default target.
 - **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Windows treats Ctrl+Alt as AltGr, so a Ctrl+Alt shortcut that types a character on your keyboard (Ctrl+Alt+E types € on many European layouts) is refused: it would block that character everywhere.

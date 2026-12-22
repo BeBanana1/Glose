@@ -109,7 +109,7 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 There are no automated tests for the Win32 and UI behavior yet. After a change that touches them, check by hand:
 
 1. First launch with no API key opens the settings view.
-2. Saving a valid key shows the monthly usage; an invalid key shows a clear error.
+2. Saving a valid key shows the monthly usage; an invalid key shows a clear error; saving an empty field removes the key.
 3. Selecting text in another app and pressing the hotkey opens the popup near the cursor with the translation.
 4. Text already in the target language is translated to the fallback language.
 5. Editing the source text re-translates after a short pause.

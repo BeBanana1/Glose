@@ -595,6 +595,14 @@ pub fn cred_write(secret: &str) -> bool {
     }
 }
 
+/// Removes the secret. Returns true if there is none left.
+pub fn cred_delete() -> bool {
+    let target = wide(CRED_TARGET);
+    unsafe {
+        CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) != 0 || GetLastError() == ERROR_NOT_FOUND
+    }
+}
+
 // ---------------------------------------------------------------- single instance
 
 const SHOW_EVENT: &str = "Local\\Glose-show-popup";
