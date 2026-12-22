@@ -158,8 +158,12 @@ export component AppWindow inherits Window {
                 return accept;
             }
             // Ctrl+Enter, which the text boxes leave alone, presses the Translate button if it
-            // is there. Otherwise it takes the result.
+            // is there. Otherwise it takes the result. Held down, it only acts once, or the
+            // result would be taken before the user could read it.
             if (event.text == Key.Return && event.modifiers.control && !root.settings-open) {
+                if (event.repeat) {
+                    return accept;
+                }
                 if (root.unsent) {
                     root.translate-unsent();
                 } else {
