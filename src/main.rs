@@ -303,8 +303,6 @@ fn save_config(c: &Config) {
 
 enum Job {
     SetKey(String),
-    /// Opens the TLS connection ahead of time if it is probably closed.
-    Warm,
     Usage,
     Translate {
         seq: u64,
@@ -367,7 +365,6 @@ fn translate_with_fallback(
 
 fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>) {
     let mut client = deepl::DeepL::new();
-    let mut last_net = Instant::now() - Duration::from_secs(3600);
 
     let post_usage = |r: Result<(u64, u64), String>, ui: &slint::Weak<AppWindow>| {
         let (text, is_error) = match r {
@@ -390,16 +387,9 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
     while let Ok(job) = rx.recv() {
         match job {
             Job::SetKey(k) => client.set_key(k),
-            Job::Warm => {
-                if client.has_key() && last_net.elapsed() > Duration::from_secs(25) {
-                    let _ = client.usage();
-                    last_net = Instant::now();
-                }
-            }
             Job::Usage => {
                 if client.has_key() {
                     post_usage(client.usage(), &ui);
-                    last_net = Instant::now();
                 }
             }
             Job::Translate {
@@ -417,7 +407,6 @@ fn worker(rx: Receiver<Job>, ui: slint::Weak<AppWindow>, latest: Arc<AtomicU64>)
                 } else {
                     translate_with_fallback(&client, &text, &source, &target, &secondary)
                 };
-                last_net = Instant::now();
                 let _ = ui.upgrade_in_event_loop(move |_| {
                     with_state(|st| st.show_result(seq, result));
                 });
@@ -848,7 +837,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = Rc::new(State {
         app: app.clone_strong(),
-        jobs: tx.clone(),
+        jobs: tx,
         latest,
         config: RefCell::new(config),
         has_key: Cell::new(has_key),
@@ -1096,8 +1085,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Set while a selection is being captured. A second capture started meanwhile would
     // save the first one's copy as the user's clipboard, and restore that instead.
     static CAPTURING: AtomicBool = AtomicBool::new(false);
-    let jobs = tx.clone();
-    GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+    GlobalHotKeyEvent::set_event_handler(Some(|e: GlobalHotKeyEvent| {
         if e.state != HotKeyState::Pressed {
             return;
         }
@@ -1109,7 +1097,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if CAPTURING.swap(true, Ordering::SeqCst) {
             return;
         }
-        let _ = jobs.send(Job::Warm);
         std::thread::spawn(|| {
             let cursor = win::cursor_pos();
             let captured = win::capture_selection();
