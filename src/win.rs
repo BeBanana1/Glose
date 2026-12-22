@@ -475,6 +475,12 @@ pub fn capture_selection() -> (Option<Captured>, Option<PendingCopy>) {
     (clipboard_text().map(Captured::Clipboard), Some(pending))
 }
 
+/// Size of the icons in the notification area, in pixels.
+pub fn small_icon_size() -> u32 {
+    let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
+    u32::try_from(size).ok().filter(|&s| s > 0).unwrap_or(16)
+}
+
 pub fn cursor_pos() -> (i32, i32) {
     let mut p = POINT { x: 0, y: 0 };
     unsafe { GetCursorPos(&mut p) };

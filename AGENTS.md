@@ -39,7 +39,8 @@ The first commit message predates this rule and is in French; published history 
 | `src/win.rs` | Win32 helpers: selection capture, cursor and monitor geometry, window styling and backdrop, Credential Manager, autostart, single instance |
 | `src/win/http.rs` | Blocking HTTPS client on WinHTTP (Windows certificates and proxy settings, reused connection) |
 | `.github/workflows/ci.yml` | Checks run by GitHub Actions |
-| `build.rs` | Compiles the Slint UI with the `fluent` style |
+| `assets/glose.ico` | Icon of the executable and of the notification area |
+| `build.rs` | Compiles the Slint UI with the `fluent` style, and adds the icon and version to the executable |
 | `dist/` | Local copy of the release executable (git-ignored) |
 
 ## Build and checks
