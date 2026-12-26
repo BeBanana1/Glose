@@ -114,6 +114,14 @@ impl State {
         self.app.set_unsent(true);
     }
 
+    /// Replaces the source text with a new one, and clears what belonged to the previous one.
+    fn load_text(&self, text: &str) {
+        self.app.set_source_text(text.into());
+        self.app.set_result_text("".into());
+        self.app.set_unsent(false);
+        self.set_detected(None);
+    }
+
     /// Translates the source text, unless it is waiting for the user (see `hold`).
     fn translate_unless_held(&self) {
         if !self.app.get_unsent() {
@@ -299,12 +307,10 @@ impl State {
         // translation stays as it was: doing it again would use up the quota for nothing.
         let mut retranslate = !visible && (!settings || !text.is_empty()) && self.reset_languages();
         if !text.is_empty() {
-            app.set_source_text(text.into());
-            app.set_result_text("".into());
+            self.load_text(text);
             if from_clipboard {
                 self.hold("Clipboard text, not sent yet");
             } else {
-                app.set_unsent(false);
                 retranslate = true;
             }
         }
@@ -381,9 +387,7 @@ impl State {
         if self.awaiting.take() != expected || text.is_empty() {
             return;
         }
-        app.set_source_text(text.into());
-        app.set_result_text("".into());
-        app.set_unsent(false);
+        self.load_text(text);
         self.translate_auto();
         app.invoke_select_unsent();
     }
