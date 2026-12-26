@@ -900,12 +900,67 @@ pub fn set_autostart(enabled: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::System::Ole::{CF_DIB, CF_DIBV5, CF_HDROP, CF_TEXT};
 
     #[test]
     fn a_second_instance_is_recognized() {
         assert!(is_first_instance(true, ERROR_SUCCESS));
         assert!(!is_first_instance(true, ERROR_ALREADY_EXISTS));
         assert!(!is_first_instance(false, ERROR_ACCESS_DENIED));
+    }
+
+    #[test]
+    fn only_formats_in_global_memory_are_saved() {
+        for format in [CF_UNICODETEXT, CF_TEXT, CF_DIB, CF_DIBV5, CF_HDROP] {
+            assert!(is_memory_format(format.into()), "{format} is not saved");
+        }
+        // Formats registered by applications, such as "HTML Format".
+        assert!(is_memory_format(0xC000));
+        assert!(is_memory_format(0xFFFF));
+
+        // GDI objects, and formats private to a window.
+        for format in [
+            CF_BITMAP,
+            CF_METAFILEPICT,
+            CF_PALETTE,
+            CF_ENHMETAFILE,
+            CF_OWNERDISPLAY,
+            CF_PRIVATEFIRST,
+            CF_PRIVATELAST,
+            CF_GDIOBJFIRST,
+            CF_GDIOBJLAST,
+        ] {
+            assert!(!is_memory_format(format.into()), "{format} is saved");
+        }
+        assert!(!is_memory_format(0x1_0000 + u32::from(CF_UNICODETEXT)));
+    }
+
+    #[test]
+    fn clipboard_text_stops_at_the_null_character() {
+        let data =
+            |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_ne_bytes).collect() };
+        assert_eq!(decode_text(&data("é€😀\0leftover")), "é€😀");
+        assert_eq!(decode_text(&data("no null")), "no null");
+        assert_eq!(decode_text(&[]), "");
+        // A last byte alone is not a character.
+        let mut odd = data("odd");
+        odd.push(b'!');
+        assert_eq!(decode_text(&odd), "odd");
+    }
+
+    #[test]
+    fn the_popup_has_no_caption_nor_buttons() {
+        let kept = WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS;
+        let style = kept | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+        assert_eq!(filter_style(style), kept);
+        assert_eq!(filter_style(kept), kept);
+    }
+
+    #[test]
+    fn the_popup_is_not_in_the_taskbar() {
+        let ex = filter_ex_style(WS_EX_APPWINDOW | WS_EX_TOPMOST);
+        assert_eq!(ex, WS_EX_TOOLWINDOW | WS_EX_TOPMOST);
+        assert_eq!(filter_ex_style(ex), ex);
     }
 
     #[test]

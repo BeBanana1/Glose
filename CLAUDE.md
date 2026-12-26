@@ -28,14 +28,14 @@ The rules below are specific to Claude (Claude Code and other Claude-based agent
 - Testing must not damage the user's real setup:
   - never read, print, overwrite or delete the real API key in Windows Credential Manager;
   - if a test run creates or changes `%APPDATA%\Glose\config.json` or the `Glose` autostart registry value, restore them afterwards;
-  - when writing a test `config.json`, write it without a BOM (`[IO.File]::WriteAllText`): Windows PowerShell's `Set-Content -Encoding utf8` adds one, and Glose then silently falls back to the default config;
+  - a test `config.json` must be UTF-8. The BOM that Windows PowerShell adds is fine, `load_config` ignores it. With any other encoding, Glose silently uses the default config;
   - temporary debug or preview code must be removed before committing.
 - To check the UI, take a window screenshot of the running app. Slint windows ignore simulated clicks while in the background, so visual checks of other views may need a temporary preview flag (removed afterwards) or the user's help.
 - Mark the manual checklist items from AGENTS.md that you could not verify yourself, and tell the user which ones remain.
 
 ## Working style
 
-- Run `cargo fmt --check`, `cargo clippy --release --all-targets`, `cargo test --release` and `cargo build --release` before every commit, and fix all warnings.
+- Run the checks listed in AGENTS.md ("Build and checks") before every commit, and fix all warnings.
 - Measure idle private memory (`(Get-Process Glose).PrivateMemorySize64`) after any change that could affect it, and report it.
 - Keep commits small and logical, as described in AGENTS.md.
 - **Standing permission to commit and push:** when you finish a task the user asked for and the checks pass, commit it and push to `origin` without asking. This counts as the explicit request AGENTS.md requires for pushing. It does not cover force-pushes, rewriting published history, releases or repository settings.

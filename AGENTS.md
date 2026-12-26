@@ -55,12 +55,12 @@ Before every commit, all of these must pass with no warnings:
 
 ```powershell
 cargo fmt --check
-cargo clippy --release --all-targets
-cargo test --release
-cargo build --release
+cargo clippy --release --all-targets --locked -- -D warnings
+cargo test --release --locked
+cargo build --release --locked
 ```
 
-GitHub Actions runs the same checks on every push and pull request (`.github/workflows/ci.yml`), and refuses any warning.
+GitHub Actions runs the same commands on every push and pull request (`.github/workflows/ci.yml`): keep both lists identical. `--locked` refuses an outdated `Cargo.lock`: after a change in `Cargo.toml`, run `cargo build --release` once without it, and commit both files.
 
 If linking fails with `LNK1104`, the project path is too long for MSVC: set `CARGO_TARGET_DIR` to a short path.
 
