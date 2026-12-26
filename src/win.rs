@@ -21,6 +21,7 @@ use windows_sys::Win32::System::Ole::{
     CF_UNICODETEXT,
 };
 use windows_sys::Win32::System::Threading::*;
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -508,14 +509,37 @@ pub fn cursor_pos() -> (i32, i32) {
     (p.x, p.y)
 }
 
-/// Work area (excluding the taskbar) of the monitor containing this point.
-pub fn work_area_at(x: i32, y: i32) -> RECT {
+/// Work area of a monitor (without the taskbar), in physical pixels.
+pub struct Monitor {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    /// Physical pixels per logical pixel: 1.5 at 150%.
+    pub scale: f32,
+}
+
+/// Monitor containing this point, or the nearest one. None if Windows cannot describe it,
+/// for example because it was just unplugged.
+pub fn monitor_at(x: i32, y: i32) -> Option<Monitor> {
     unsafe {
         let mon = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
         let mut info: MONITORINFO = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-        GetMonitorInfoW(mon, &mut info);
-        info.rcWork
+        if GetMonitorInfoW(mon, &mut info) == 0 {
+            return None;
+        }
+        let (mut dpi, mut dpi_y) = (0, 0);
+        if GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y) != 0 {
+            return None;
+        }
+        Some(Monitor {
+            left: info.rcWork.left,
+            top: info.rcWork.top,
+            right: info.rcWork.right,
+            bottom: info.rcWork.bottom,
+            scale: dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32,
+        })
     }
 }
 

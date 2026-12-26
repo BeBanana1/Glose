@@ -23,6 +23,11 @@ const MAX_AUTO_CHARS: usize = 5000;
 /// The popup stays open at least this long: the focus may still move around when it opens.
 const MIN_OPEN: Duration = Duration::from_millis(800);
 
+/// From the cursor to the popup, right and down, in physical pixels.
+const CURSOR_GAP: (i32, i32) = (12, 18);
+/// Between the popup and the edges of the work area, when it would not fit otherwise.
+const SCREEN_MARGIN: i32 = 8;
+
 pub struct State {
     pub app: AppWindow,
     jobs: Sender<Job>,
@@ -341,22 +346,18 @@ impl State {
 
     /// Places the popup next to the cursor, without going off screen.
     fn place_near(&self, cursor: (i32, i32)) {
-        let app = &self.app;
-        // Real window size (known since the warm-up show), in physical pixels.
-        let size = app.window().size();
-        let (w, h) = (size.width as i32, size.height as i32);
-        let area = win::work_area_at(cursor.0, cursor.1);
-        let mut x = cursor.0 + 12;
-        let mut y = cursor.1 + 18;
-        if x + w > area.right {
-            x = area.right - w - 8;
+        let window = self.app.window();
+        let (mut x, mut y) = (cursor.0 + CURSOR_GAP.0, cursor.1 + CURSOR_GAP.1);
+        if let Some(monitor) = win::monitor_at(cursor.0, cursor.1) {
+            // The window still has the scale of the monitor it was on. Windows resizes it for
+            // the new one once it gets there.
+            let size = window
+                .size()
+                .to_logical(window.scale_factor())
+                .to_physical(monitor.scale);
+            (x, y) = popup_position(cursor, (size.width as i32, size.height as i32), &monitor);
         }
-        if y + h > area.bottom {
-            y = cursor.1 - h - 12;
-        }
-        x = x.max(area.left + 8);
-        y = y.max(area.top + 8);
-        app.window().set_position(PhysicalPosition::new(x, y));
+        window.set_position(PhysicalPosition::new(x, y));
     }
 
     /// Another application came to the foreground: closes the popup, unless it is pinned or
@@ -458,6 +459,32 @@ impl State {
         }
         let _ = self.app.hide();
     }
+}
+
+/// Top left corner of a popup of this size (in the physical pixels of the monitor): below the
+/// cursor and to its right, or on the other side if there is no room, and always within the
+/// work area.
+fn popup_position(cursor: (i32, i32), size: (i32, i32), monitor: &win::Monitor) -> (i32, i32) {
+    let (w, h) = size;
+    // Last position that leaves a margin on the far side.
+    let (max_x, max_y) = (
+        monitor.right - w - SCREEN_MARGIN,
+        monitor.bottom - h - SCREEN_MARGIN,
+    );
+    let mut x = cursor.0 + CURSOR_GAP.0;
+    let mut y = cursor.1 + CURSOR_GAP.1;
+    if x + w > monitor.right {
+        x = max_x;
+    }
+    if y + h > monitor.bottom {
+        // The cursor may be lower than the work area, on the taskbar.
+        y = (cursor.1 - h - 12).min(max_y);
+    }
+    // The near side wins on a monitor too small for the popup: the header stays in reach.
+    (
+        x.max(monitor.left + SCREEN_MARGIN),
+        y.max(monitor.top + SCREEN_MARGIN),
+    )
 }
 
 /// Captures the selection of the foreground application and opens the popup with it.
@@ -727,4 +754,80 @@ pub fn connect_callbacks(state: &Rc<State>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Size of the popup at 100%.
+    const SIZE: (i32, i32) = (500, 424);
+
+    /// Full HD monitor at 100%, with a taskbar of 48 pixels.
+    const MONITOR: win::Monitor = win::Monitor {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1032,
+        scale: 1.0,
+    };
+
+    #[test]
+    fn the_popup_opens_below_the_cursor() {
+        assert_eq!(popup_position((300, 200), SIZE, &MONITOR), (312, 218));
+    }
+
+    #[test]
+    fn the_popup_opens_above_the_cursor_near_the_bottom() {
+        assert_eq!(popup_position((300, 900), SIZE, &MONITOR), (312, 464));
+    }
+
+    #[test]
+    fn the_popup_stays_in_the_work_area() {
+        let (w, h) = SIZE;
+        // The second monitor is on the left of the first one, and higher.
+        let left = win::Monitor {
+            left: -2560,
+            top: -300,
+            right: 0,
+            bottom: 1092,
+            scale: 1.0,
+        };
+        for m in [&MONITOR, &left] {
+            // Up to the last pixel, taskbar included.
+            for cx in (m.left..m.right).step_by(7).chain([m.right - 1]) {
+                for cy in (m.top..m.bottom + 48).step_by(7).chain([m.bottom + 47]) {
+                    let (x, y) = popup_position((cx, cy), SIZE, m);
+                    assert!(x >= m.left && x + w <= m.right, "x = {x} at {cx}, {cy}");
+                    assert!(y >= m.top && y + h <= m.bottom, "y = {y} at {cx}, {cy}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_size_on_the_monitor_counts() {
+        // At 200%, the same popup takes twice the pixels.
+        let monitor = win::Monitor {
+            left: 1920,
+            top: 0,
+            right: 5760,
+            bottom: 2064,
+            scale: 2.0,
+        };
+        let (x, y) = popup_position((5000, 1500), (1000, 848), &monitor);
+        assert_eq!((x, y), (4752, 640));
+    }
+
+    #[test]
+    fn the_header_stays_visible_on_a_monitor_too_small() {
+        let monitor = win::Monitor {
+            left: 0,
+            top: 0,
+            right: 480,
+            bottom: 300,
+            scale: 1.0,
+        };
+        assert_eq!(popup_position((240, 150), SIZE, &monitor), (8, 8));
+    }
 }
