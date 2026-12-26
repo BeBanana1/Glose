@@ -251,8 +251,9 @@ impl State {
         changed
     }
 
-    /// Shows the saved settings in the settings view, dropping unsaved edits.
-    pub fn sync_settings(&self) {
+    /// Fills the settings view, each time it comes on screen, dropping unsaved edits. The API
+    /// key is not kept there the rest of the time.
+    fn open_settings(&self) {
         self.app
             .set_api_key(win::cred_read().unwrap_or_default().into());
         self.app.set_save_error("".into());
@@ -265,10 +266,7 @@ impl State {
         self.app
             .set_secondary_index(lang_index(&cfg.secondary) as i32);
         self.app.set_theme_index(theme_index(&cfg.theme) as i32);
-    }
-
-    /// Asks DeepL for the characters used this month, shown in the settings view.
-    fn refresh_usage(&self) {
+        // The characters used this month.
         let _ = self.jobs.send(Job::Usage);
     }
 
@@ -305,13 +303,13 @@ impl State {
         let settings = settings || !self.has_key.get();
         if settings && app.get_settings_open() && !visible {
             // Hidden on the settings and shown on them again: `settings-opened` is not called.
-            self.refresh_usage();
+            self.open_settings();
         }
         app.set_settings_open(settings);
         let (text, from_clipboard) = match &captured {
             Some(win::Captured::Selection(t)) => (t.trim(), false),
             Some(win::Captured::Clipboard(t)) => (t.trim(), true),
-            None => ("", false),
+            Some(win::Captured::ClipboardTooLarge) | None => ("", false),
         };
         // Each new opening starts from the default languages. On the settings, the previous
         // translation stays as it was: doing it again would use up the quota for nothing.
@@ -324,7 +322,15 @@ impl State {
                 retranslate = true;
             }
         }
-        if retranslate {
+        if matches!(captured, Some(win::Captured::ClipboardTooLarge)) {
+            // Not the previous text, which is not what the user selected.
+            self.load_text("");
+            self.translate_now(); // drops any translation still in flight
+            app.set_status_is_error(true);
+            app.set_status(
+                "Too much data on the clipboard: copy the text with Ctrl+C first".into(),
+            );
+        } else if retranslate {
             self.translate_auto();
         }
 
@@ -462,6 +468,8 @@ impl State {
                 let _ = self.hotkeys.register(hk);
             }
         }
+        // The settings may stay open in the hidden popup, but without the key.
+        self.app.set_api_key("".into());
         let _ = self.app.hide();
     }
 }
@@ -605,8 +613,7 @@ pub fn connect_callbacks(state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     app.on_settings_opened(move || {
         if let Some(st) = weak.upgrade() {
-            st.sync_settings();
-            st.refresh_usage();
+            st.open_settings();
         }
     });
 

@@ -218,24 +218,36 @@ fn is_memory_format(format: u32) -> bool {
         && !(CF_GDIOBJFIRST..=CF_GDIOBJLAST).contains(&f)
 }
 
-/// Copy of the data of a clipboard format, if it is stored in global memory.
-/// Needs a `ClipboardLock`.
-fn clipboard_data(_lock: &ClipboardLock, format: u32) -> Option<Vec<u8>> {
+/// The data on the clipboard is longer than allowed.
+#[derive(Debug, PartialEq)]
+struct TooLarge;
+
+/// Copy of the data of a clipboard format, if it is stored in global memory. Nothing is copied
+/// if it is longer than `max` bytes. Needs a `ClipboardLock`.
+fn clipboard_data(
+    _lock: &ClipboardLock,
+    format: u32,
+    max: usize,
+) -> Result<Option<Vec<u8>>, TooLarge> {
     if !is_memory_format(format) {
-        return None;
+        return Ok(None);
     }
     unsafe {
         let h = GetClipboardData(format);
         if h.is_null() {
-            return None;
+            return Ok(None);
+        }
+        let size = GlobalSize(h);
+        if size > max {
+            return Err(TooLarge);
         }
         let p = GlobalLock(h).cast::<u8>();
         if p.is_null() {
-            return None;
+            return Ok(None);
         }
-        let data = std::slice::from_raw_parts(p, GlobalSize(h)).to_vec();
+        let data = std::slice::from_raw_parts(p, size).to_vec();
         GlobalUnlock(h);
-        Some(data)
+        Ok(Some(data))
     }
 }
 
@@ -277,7 +289,8 @@ fn decode_text(data: &[u8]) -> String {
 
 /// Text on the clipboard, if it holds any.
 fn read_text(lock: &ClipboardLock) -> Option<String> {
-    clipboard_data(lock, u32::from(CF_UNICODETEXT)).map(|data| decode_text(&data))
+    let data = clipboard_data(lock, u32::from(CF_UNICODETEXT), usize::MAX);
+    data.ok()?.map(|data| decode_text(&data))
 }
 
 fn clipboard_text() -> Option<String> {
@@ -298,20 +311,27 @@ pub fn set_clipboard_text(text: &str) -> bool {
 /// (text, rich text, HTML, images, file lists...).
 type ClipboardContents = Vec<(u32, Vec<u8>)>;
 
-fn save_clipboard() -> Option<ClipboardContents> {
-    let lock = ClipboardLock::open()?;
+/// Largest clipboard contents saved, all formats together. A screenshot of three 4K monitors
+/// fits: 100 MB, twice as Windows offers it in two formats.
+const MAX_SAVED_CLIPBOARD: usize = 256 * 1024 * 1024;
+
+/// Saves all the clipboard contents, or none if they are over `MAX_SAVED_CLIPBOARD`: putting
+/// back a part of them would lose the rest. The other formats are then not even asked for,
+/// as the application may have to prepare them.
+fn save_clipboard(lock: &ClipboardLock) -> Result<ClipboardContents, TooLarge> {
     let mut saved = Vec::new();
+    let mut left = MAX_SAVED_CLIPBOARD;
     let mut format = 0;
     loop {
         format = unsafe { EnumClipboardFormats(format) };
         if format == 0 {
-            break;
+            return Ok(saved);
         }
-        if let Some(data) = clipboard_data(&lock, format) {
+        if let Some(data) = clipboard_data(lock, format, left)? {
+            left -= data.len();
             saved.push((format, data));
         }
     }
-    Some(saved)
 }
 
 /// Puts saved contents back on the clipboard, keeping them out of the clipboard
@@ -436,6 +456,9 @@ pub enum Captured {
     /// Nothing was copied, so this is what the clipboard already held. The user did not
     /// pick it, and it may be private, such as a password.
     Clipboard(String),
+    /// Nothing was asked from the application: the clipboard holds too much to be saved, and
+    /// copying the selection would have lost it.
+    ClipboardTooLarge,
 }
 
 /// Copies the selection of the foreground application (simulated Ctrl+C, or Ctrl+Insert
@@ -444,8 +467,10 @@ pub enum Captured {
 /// copy that may still come.
 pub fn capture_selection() -> (Option<Captured>, Option<PendingCopy>) {
     // Without a copy of the clipboard it could not be restored: leave it as it is.
-    let Some(saved) = save_clipboard() else {
-        return (clipboard_text().map(Captured::Clipboard), None);
+    let saved = match ClipboardLock::open().map(|lock| save_clipboard(&lock)) {
+        Some(Ok(saved)) => saved,
+        Some(Err(TooLarge)) => return (Some(Captured::ClipboardTooLarge), None),
+        None => return (clipboard_text().map(Captured::Clipboard), None),
     };
     let sequence = clipboard_sequence();
     let source = front_processes();

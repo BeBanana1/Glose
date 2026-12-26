@@ -40,7 +40,7 @@ pub fn theme_index(theme: &str) -> usize {
     THEMES.iter().position(|t| *t == theme).unwrap_or(0)
 }
 
-pub fn config_path() -> Option<PathBuf> {
+fn config_path() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("Glose").join("config.json"))
 }
 

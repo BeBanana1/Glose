@@ -86,7 +86,8 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 - Text captured from the user's selection is sent to DeepL for translation and nowhere else. Do not log it or persist it.
 - Clipboard text shown because nothing was selected may be private (a password, for example). Never send it before the user asks for it or edits it.
 - A copy that comes late, after the popup opened, is only taken when it is surely the one Glose asked for (`PendingCopy` in `src/win.rs`). When in doubt, leave the clipboard alone: it may hold something the user just copied.
-- When capturing the selection, restore the user's previous clipboard contents afterwards (all formats, not only text).
+- When capturing the selection, restore the user's previous clipboard contents afterwards (all formats, not only text). If they are too large to be saved (`MAX_SAVED_CLIPBOARD` in `src/win.rs`), do not capture the selection at all.
+- The API key is only in the UI while the settings are on screen. Clear it when they close or the popup hides.
 - Never commit secrets, API keys, tokens or personal data, including in tests, examples and screenshots.
 
 ## Compatibility

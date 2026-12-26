@@ -16,7 +16,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 - **Windows 11 look**: Fluent light and dark themes (following Windows, or set in the settings), rounded corners, translucent Acrylic backdrop.
 - **Lightweight**: a few MB of private memory when idle, a pre-loaded popup that opens instantly, a reused HTTPS connection.
 - **Proxy settings of Windows** used automatically.
-- **Start with Windows** (optional).
+- **Start with Windows** (optional, off by default).
 - **API key stored safely** in Windows Credential Manager.
 
 ## Requirements
@@ -32,7 +32,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 4. **Ctrl+Enter** copies the translation and closes the popup, ready to paste (a pinned popup stays open).
 5. **Escape** or clicking elsewhere closes the popup. Once pinned, it stays open when you click elsewhere, and keeps its place when you translate something else.
 
-If nothing is selected, the popup opens with the clipboard text, without sending it to DeepL: click **Translate** or press **Ctrl+Enter** to translate it, or type over it. Editing it also translates it. If the application was only slow to copy (up to 3 seconds), its selection then replaces that text and is translated. Texts over 5,000 characters wait for **Translate** too, so that a whole document selected by mistake does not use up your quota. In Windows Terminal, the console and Git Bash, Glose copies with Ctrl+Insert instead of Ctrl+C, so pressing the hotkey never stops a running command. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
+If nothing is selected, the popup opens with the clipboard text, without sending it to DeepL: click **Translate** or press **Ctrl+Enter** to translate it, or type over it. Editing it also translates it. If the application was only slow to copy (up to 3 seconds), its selection then replaces that text and is translated. If the clipboard holds more than 256 MB, Glose could not put it back afterwards: it leaves it alone, and asks you to copy the text yourself. Texts over 5,000 characters wait for **Translate** too, so that a whole document selected by mistake does not use up your quota. In Windows Terminal, the console and Git Bash, Glose copies with Ctrl+Insert instead of Ctrl+C, so pressing the hotkey never stops a running command. Launching `Glose.exe` again while it is running simply shows the popup. Left-click the notification area icon to open it, right-click for the menu (settings, quit).
 
 ### Settings
 
@@ -41,7 +41,7 @@ If nothing is selected, the popup opens with the clipboard text, without sending
 - **Fallback language**: the target the popup switches to when the text is already in the target language. Text in the fallback language switches back to the default target.
 - **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Windows treats Ctrl+Alt as AltGr, so a Ctrl+Alt shortcut that types a character on your keyboard (Ctrl+Alt+E types € on many European layouts) is refused: it would block that character everywhere.
 - **Theme**: *System* follows the Windows light or dark mode, even when it changes while Glose runs. *Light* and *Dark* keep one theme.
-- **Start Glose with Windows**: Glose then starts hidden in the notification area.
+- **Start Glose with Windows** (off by default): Glose then starts hidden in the notification area.
 
 ### Where data is stored
 

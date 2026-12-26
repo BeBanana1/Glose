@@ -11,7 +11,7 @@ mod win;
 mod worker;
 
 use app::{State, connect_callbacks, hwnd, translate_selection, with_state};
-use config::{config_path, load_config, save_config};
+use config::load_config;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use hotkey::DEFAULT_HOTKEY;
 use languages::{LANGS, source_model};
@@ -59,16 +59,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let hotkeys = GlobalHotKeyManager::new()?;
     let open_item = MenuItem::new(format!("Open\t{}", config.hotkey), true, None);
 
-    // Start with Windows: enabled by default on first run,
-    // and the executable path is refreshed in case it was moved.
-    let first_run = !has_key && config_path().map(|p| !p.exists()).unwrap_or(true);
-    if first_run || win::autostart_enabled() {
+    // Start with Windows only if the user asked for it in the settings. The path is refreshed,
+    // in case the executable was moved.
+    if win::autostart_enabled() {
         let _ = win::set_autostart(true); // not worth an error message at startup
-    }
-    // Create the config file on the first launch, so that the next one is not a first run.
-    // An existing file is never rewritten here.
-    if config_path().is_some_and(|p| !p.exists()) {
-        let _ = save_config(&config);
     }
 
     let hk_label = config.hotkey.clone();
@@ -83,7 +77,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     state.set_detected(None);
     state.reset_languages();
-    state.sync_settings();
     state.apply_theme();
     // Deferred, so that it runs after winit's own handling of the change.
     win::on_setting_change(|| {
