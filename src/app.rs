@@ -290,13 +290,14 @@ impl State {
             self.refresh_usage();
         }
         app.set_settings_open(settings);
-        // Each new opening starts from the default languages.
-        let mut retranslate = !visible && self.reset_languages();
         let (text, from_clipboard) = match &captured {
             Some(win::Captured::Selection(t)) => (t.trim(), false),
             Some(win::Captured::Clipboard(t)) => (t.trim(), true),
             None => ("", false),
         };
+        // Each new opening starts from the default languages. On the settings, the previous
+        // translation stays as it was: doing it again would use up the quota for nothing.
+        let mut retranslate = !visible && (!settings || !text.is_empty()) && self.reset_languages();
         if !text.is_empty() {
             app.set_source_text(text.into());
             app.set_result_text("".into());
