@@ -28,67 +28,73 @@ pub fn parse_hotkey(s: &str) -> Option<HotKey> {
     let mut mods = Modifiers::empty();
     let mut code = None;
     for part in s.split('+').map(str::trim) {
-        match part.to_ascii_lowercase().as_str() {
-            "ctrl" => mods |= Modifiers::CONTROL,
-            "alt" => mods |= Modifiers::ALT,
-            "maj" | "shift" => mods |= Modifiers::SHIFT,
-            "win" => mods |= Modifiers::META,
-            "espace" | "space" => code = Some(Code::Space),
-            k => {
-                let c = k.to_ascii_uppercase();
-                code = Some(match c.as_str() {
-                    "A" => Code::KeyA,
-                    "B" => Code::KeyB,
-                    "C" => Code::KeyC,
-                    "D" => Code::KeyD,
-                    "E" => Code::KeyE,
-                    "F" => Code::KeyF,
-                    "G" => Code::KeyG,
-                    "H" => Code::KeyH,
-                    "I" => Code::KeyI,
-                    "J" => Code::KeyJ,
-                    "K" => Code::KeyK,
-                    "L" => Code::KeyL,
-                    "M" => Code::KeyM,
-                    "N" => Code::KeyN,
-                    "O" => Code::KeyO,
-                    "P" => Code::KeyP,
-                    "Q" => Code::KeyQ,
-                    "R" => Code::KeyR,
-                    "S" => Code::KeyS,
-                    "T" => Code::KeyT,
-                    "U" => Code::KeyU,
-                    "V" => Code::KeyV,
-                    "W" => Code::KeyW,
-                    "X" => Code::KeyX,
-                    "Y" => Code::KeyY,
-                    "Z" => Code::KeyZ,
-                    "0" => Code::Digit0,
-                    "1" => Code::Digit1,
-                    "2" => Code::Digit2,
-                    "3" => Code::Digit3,
-                    "4" => Code::Digit4,
-                    "5" => Code::Digit5,
-                    "6" => Code::Digit6,
-                    "7" => Code::Digit7,
-                    "8" => Code::Digit8,
-                    "9" => Code::Digit9,
-                    "F1" => Code::F1,
-                    "F2" => Code::F2,
-                    "F3" => Code::F3,
-                    "F4" => Code::F4,
-                    "F5" => Code::F5,
-                    "F6" => Code::F6,
-                    "F7" => Code::F7,
-                    "F8" => Code::F8,
-                    "F9" => Code::F9,
-                    "F10" => Code::F10,
-                    "F11" => Code::F11,
-                    "F12" => Code::F12,
-                    _ => return None,
-                })
-            }
+        let modifier = match part.to_ascii_lowercase().as_str() {
+            "ctrl" => Some(Modifiers::CONTROL),
+            "alt" => Some(Modifiers::ALT),
+            "maj" | "shift" => Some(Modifiers::SHIFT),
+            "win" => Some(Modifiers::META),
+            _ => None,
+        };
+        if let Some(m) = modifier {
+            mods |= m;
+            continue;
         }
+        // A hotkey has a single key besides the modifiers.
+        if code.is_some() {
+            return None;
+        }
+        code = Some(match part.to_ascii_uppercase().as_str() {
+            "ESPACE" | "SPACE" => Code::Space,
+            "A" => Code::KeyA,
+            "B" => Code::KeyB,
+            "C" => Code::KeyC,
+            "D" => Code::KeyD,
+            "E" => Code::KeyE,
+            "F" => Code::KeyF,
+            "G" => Code::KeyG,
+            "H" => Code::KeyH,
+            "I" => Code::KeyI,
+            "J" => Code::KeyJ,
+            "K" => Code::KeyK,
+            "L" => Code::KeyL,
+            "M" => Code::KeyM,
+            "N" => Code::KeyN,
+            "O" => Code::KeyO,
+            "P" => Code::KeyP,
+            "Q" => Code::KeyQ,
+            "R" => Code::KeyR,
+            "S" => Code::KeyS,
+            "T" => Code::KeyT,
+            "U" => Code::KeyU,
+            "V" => Code::KeyV,
+            "W" => Code::KeyW,
+            "X" => Code::KeyX,
+            "Y" => Code::KeyY,
+            "Z" => Code::KeyZ,
+            "0" => Code::Digit0,
+            "1" => Code::Digit1,
+            "2" => Code::Digit2,
+            "3" => Code::Digit3,
+            "4" => Code::Digit4,
+            "5" => Code::Digit5,
+            "6" => Code::Digit6,
+            "7" => Code::Digit7,
+            "8" => Code::Digit8,
+            "9" => Code::Digit9,
+            "F1" => Code::F1,
+            "F2" => Code::F2,
+            "F3" => Code::F3,
+            "F4" => Code::F4,
+            "F5" => Code::F5,
+            "F6" => Code::F6,
+            "F7" => Code::F7,
+            "F8" => Code::F8,
+            "F9" => Code::F9,
+            "F10" => Code::F10,
+            "F11" => Code::F11,
+            "F12" => Code::F12,
+            _ => return None,
+        });
     }
     let code = code?;
     let is_fkey = matches!(
@@ -189,6 +195,19 @@ mod tests {
     #[test]
     fn incomplete_or_unknown_hotkeys_are_refused() {
         for label in ["", "Ctrl", "Ctrl+", "Ctrl+F13", "Ctrl+€"] {
+            assert!(parse_hotkey(label).is_none(), "{label:?} is accepted");
+        }
+    }
+
+    #[test]
+    fn hotkeys_with_several_keys_are_refused() {
+        for label in [
+            "Ctrl+A+B",
+            "Ctrl+Space+A",
+            "A+Ctrl+Space",
+            "F1+F2",
+            "Ctrl+A+A",
+        ] {
             assert!(parse_hotkey(label).is_none(), "{label:?} is accepted");
         }
     }

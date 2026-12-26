@@ -618,7 +618,7 @@ unsafe extern "system" fn popup_subclass(
 ) -> LRESULT {
     unsafe {
         match msg {
-            WM_STYLECHANGING => {
+            WM_STYLECHANGING if lparam != 0 => {
                 let change = &mut *(lparam as *mut STYLESTRUCT);
                 if wparam as i32 == GWL_STYLE {
                     change.styleNew = filter_style(change.styleNew);
@@ -712,12 +712,24 @@ pub fn foreground_is_ours() -> bool {
     window_process(unsafe { GetForegroundWindow() }) == std::process::id()
 }
 
-/// Prevents two instances from running at the same time.
+/// Prevents two instances from running at the same time: returns false if there is already one.
 pub fn single_instance() -> bool {
-    unsafe {
-        let name = wide("Local\\Glose-single-instance");
+    let name = wide("Local\\Glose-single-instance");
+    let (created, error) = unsafe {
         let h = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
-        !h.is_null() && GetLastError() != ERROR_ALREADY_EXISTS
+        (!h.is_null(), GetLastError())
+    };
+    is_first_instance(created, error)
+}
+
+/// Reads the outcome of `CreateMutexW`. Without a mutex there is no way to tell, so Glose
+/// starts anyway, unless access to it is denied: it then belongs to an instance running as
+/// administrator.
+fn is_first_instance(created: bool, error: WIN32_ERROR) -> bool {
+    if created {
+        error != ERROR_ALREADY_EXISTS
+    } else {
+        error != ERROR_ACCESS_DENIED
     }
 }
 
@@ -833,15 +845,16 @@ pub fn autostart_enabled() -> bool {
     }
 }
 
-pub fn set_autostart(enabled: bool) {
-    unsafe {
-        let key = wide(RUN_KEY);
-        let val = wide(RUN_VALUE);
-        if enabled {
-            let Some(cmd) = autostart_command() else {
-                return;
-            };
-            let data = wide(&cmd);
+/// Adds or removes the autostart entry. Returns true if it is now as asked.
+pub fn set_autostart(enabled: bool) -> bool {
+    let key = wide(RUN_KEY);
+    let val = wide(RUN_VALUE);
+    if enabled {
+        let Some(cmd) = autostart_command() else {
+            return false;
+        };
+        let data = wide(&cmd);
+        let error = unsafe {
             RegSetKeyValueW(
                 HKEY_CURRENT_USER,
                 key.as_ptr(),
@@ -849,9 +862,30 @@ pub fn set_autostart(enabled: bool) {
                 REG_SZ,
                 data.as_ptr() as *const c_void,
                 (data.len() * 2) as u32,
-            );
-        } else {
-            RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), val.as_ptr());
-        }
+            )
+        };
+        error == ERROR_SUCCESS
+    } else {
+        let error = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), val.as_ptr()) };
+        // There may be nothing to remove.
+        matches!(error, ERROR_SUCCESS | ERROR_FILE_NOT_FOUND)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_instance_is_recognized() {
+        assert!(is_first_instance(true, ERROR_SUCCESS));
+        assert!(!is_first_instance(true, ERROR_ALREADY_EXISTS));
+        assert!(!is_first_instance(false, ERROR_ACCESS_DENIED));
+    }
+
+    #[test]
+    fn glose_starts_when_the_mutex_cannot_be_created() {
+        assert!(is_first_instance(false, ERROR_NOT_ENOUGH_MEMORY));
+        assert!(is_first_instance(false, ERROR_INVALID_HANDLE));
     }
 }

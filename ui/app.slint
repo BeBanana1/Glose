@@ -76,6 +76,8 @@ export component AppWindow inherits Window {
     in-out property <int> secondary-index: 1;
     in property <string> usage-text;
     in property <bool> usage-is-error;
+    // Shown in place of the usage when something could not be saved.
+    in property <string> save-error;
     in-out property <bool> autostart;
     // Index in the theme list: System, Light, Dark.
     in-out property <int> theme-index: 0;
@@ -482,11 +484,11 @@ export component AppWindow inherits Window {
                         padding-top: 4px;
                         Text {
                             horizontal-stretch: 1;
-                            text: root.usage-text;
+                            text: root.save-error != "" ? root.save-error : root.usage-text;
                             vertical-alignment: center;
                             font-size: 12px;
                             overflow: elide;
-                            color: root.usage-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
+                            color: root.save-error != "" || root.usage-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
                         }
                         Button {
                             text: "Save";

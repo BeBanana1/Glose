@@ -63,12 +63,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // and the executable path is refreshed in case it was moved.
     let first_run = !has_key && config_path().map(|p| !p.exists()).unwrap_or(true);
     if first_run || win::autostart_enabled() {
-        win::set_autostart(true);
+        let _ = win::set_autostart(true); // not worth an error message at startup
     }
     // Create the config file on the first launch, so that the next one is not a first run.
     // An existing file is never rewritten here.
     if config_path().is_some_and(|p| !p.exists()) {
-        save_config(&config);
+        let _ = save_config(&config);
     }
 
     let hk_label = config.hotkey.clone();

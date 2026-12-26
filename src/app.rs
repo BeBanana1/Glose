@@ -255,6 +255,7 @@ impl State {
     pub fn sync_settings(&self) {
         self.app
             .set_api_key(win::cred_read().unwrap_or_default().into());
+        self.app.set_save_error("".into());
         self.app.set_autostart(win::autostart_enabled());
         let cfg = self.config.borrow();
         self.app
@@ -363,6 +364,10 @@ impl State {
     /// Another application came to the foreground: closes the popup, unless it is pinned or
     /// on the settings, or the focus comes back in the meantime.
     pub fn close_if_left(self: &Rc<Self>) {
+        // The popup also loses the focus by closing.
+        if !self.app.window().is_visible() {
+            return;
+        }
         let wait = MIN_OPEN
             .saturating_sub(self.shown_at.get().elapsed())
             .max(Duration::from_millis(50));
@@ -630,6 +635,8 @@ pub fn connect_callbacks(state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     app.on_save_settings(move || {
         let Some(st) = weak.upgrade() else { return };
+        // What could not be saved. The settings stay open to show it.
+        let mut errors = Vec::new();
         // A new key is checked right away, and an empty field removes the key: the settings
         // stay open to show the result.
         let key = st.app.get_api_key().trim().to_string();
@@ -637,20 +644,14 @@ pub fn connect_callbacks(state: &Rc<State>) {
         let mut key_saved = false;
         if key_changed {
             if key.is_empty() {
-                let removed = win::cred_delete();
-                if removed {
+                if win::cred_delete() {
                     let _ = st.jobs.send(Job::SetKey(key));
                     st.has_key.set(false);
+                    st.app.set_usage_is_error(false);
+                    st.app.set_usage_text("API key removed".into());
+                } else {
+                    errors.push("The key could not be removed from Credential Manager");
                 }
-                st.app.set_usage_is_error(!removed);
-                st.app.set_usage_text(
-                    if removed {
-                        "API key removed"
-                    } else {
-                        "The key could not be removed from Credential Manager"
-                    }
-                    .into(),
-                );
             } else if win::cred_write(&key) {
                 key_saved = true;
                 let _ = st.jobs.send(Job::SetKey(key));
@@ -659,12 +660,12 @@ pub fn connect_callbacks(state: &Rc<State>) {
                 st.app.set_usage_is_error(false);
                 st.app.set_usage_text("Checking the key…".into());
             } else {
-                st.app.set_usage_is_error(true);
-                st.app
-                    .set_usage_text("The key could not be saved in Credential Manager".into());
+                errors.push("The key could not be saved in Credential Manager");
             }
         }
-        win::set_autostart(st.app.get_autostart());
+        if !win::set_autostart(st.app.get_autostart()) {
+            errors.push("\"Start Glose with Windows\" could not be changed");
+        }
         let source = source_code(st.app.get_default_source_index());
         let target = target_code(st.app.get_default_target_index()).to_string();
         let defaults_changed = {
@@ -677,10 +678,15 @@ pub fn connect_callbacks(state: &Rc<State>) {
             cfg.theme = THEMES.get(theme).unwrap_or(&THEMES[0]).to_string();
             changed
         };
-        save_config(&st.config.borrow());
+        if !save_config(&st.config.borrow()) {
+            errors.push("The settings could not be written to config.json");
+        }
+        // There is only room for one.
+        st.app
+            .set_save_error(errors.first().copied().unwrap_or_default().into());
         st.apply_theme();
         let languages_changed = defaults_changed && st.reset_languages();
-        if !key_changed {
+        if !key_changed && errors.is_empty() {
             st.app.set_settings_open(false);
         }
         // Each translation counts against the monthly quota: only do it again for other
@@ -742,7 +748,10 @@ pub fn connect_callbacks(state: &Rc<State>) {
             Ok(()) => {
                 st.app.set_hotkey_error("".into());
                 st.config.borrow_mut().hotkey = label;
-                save_config(&st.config.borrow());
+                if !save_config(&st.config.borrow()) {
+                    st.app
+                        .set_hotkey_error("Not saved: config.json cannot be written".into());
+                }
                 true
             }
             Err(e) => {

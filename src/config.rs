@@ -2,7 +2,9 @@
 
 use crate::hotkey::DEFAULT_HOTKEY;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 /// Missing fields take their default value, so a partial file still loads.
 #[derive(Serialize, Deserialize, Clone)]
@@ -44,7 +46,7 @@ pub fn config_path() -> Option<PathBuf> {
 
 pub fn load_config() -> Config {
     config_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|s| parse_config(&s))
         .unwrap_or_default()
 }
@@ -54,11 +56,31 @@ fn parse_config(json: &str) -> Option<Config> {
     serde_json::from_str(json.trim_start_matches('\u{feff}')).ok()
 }
 
-pub fn save_config(c: &Config) {
-    if let Some(p) = config_path() {
-        let _ = std::fs::create_dir_all(p.parent().unwrap());
-        let _ = std::fs::write(p, serde_json::to_string_pretty(c).unwrap());
+/// Returns true if the config file was written.
+pub fn save_config(c: &Config) -> bool {
+    let Some(path) = config_path() else {
+        return false;
+    };
+    serde_json::to_string_pretty(c).is_ok_and(|json| write_atomic(&path, json.as_bytes()).is_ok())
+}
+
+/// Replaces a file in one step, so that a crash or a full disk cannot leave half of it:
+/// the config would then be lost.
+fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
     }
+    let temporary = path.with_extension("tmp");
+    let result = File::create(&temporary)
+        .and_then(|mut file| {
+            file.write_all(data)?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -98,6 +120,24 @@ mod tests {
         let json = serde_json::to_string_pretty(&saved).unwrap();
         let loaded = parse_config(&json).unwrap();
         assert_eq!(serde_json::to_string_pretty(&loaded).unwrap(), json);
+    }
+
+    #[test]
+    fn a_file_is_replaced_in_one_step() {
+        let folder = std::env::temp_dir().join(format!("glose-test-{}", std::process::id()));
+        let path = folder.join("new").join("config.json");
+        write_atomic(&path, b"a first, longer text").unwrap();
+        write_atomic(&path, b"second").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second");
+        let files = fs::read_dir(path.parent().unwrap()).unwrap().count();
+        assert_eq!(files, 1, "the temporary file is still there");
+
+        // A folder cannot be replaced: the error comes back, and nothing is left behind.
+        let taken = folder.join("taken");
+        fs::create_dir_all(taken.join("content")).unwrap();
+        assert!(write_atomic(&taken, b"text").is_err());
+        assert!(!folder.join("taken.tmp").exists());
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
