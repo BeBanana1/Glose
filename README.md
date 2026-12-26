@@ -26,7 +26,7 @@ Glose sits quietly in the notification area. Select text anywhere, press a hotke
 
 ## Usage
 
-1. Run `Glose.exe`. On first launch the settings open: paste your API key and click **Save**.
+1. Run `Glose.exe`. On first launch the settings open: paste your API key and click **Save** or press **Enter**.
 2. Select text in any application, then press **Ctrl+Alt+D**.
 3. The popup opens next to the cursor with the translation. You can edit the source text, change the source or target language, or copy the result. Each new opening starts from the default languages, on the translation view.
 4. **Ctrl+Enter** copies the translation and closes the popup, ready to paste (a pinned popup stays open).
@@ -39,7 +39,7 @@ If nothing is selected, the popup opens with the clipboard text, without sending
 - **DeepL API key**: free keys end with `:fx` and are detected automatically. Clear the field and save to remove the key.
 - **Default languages**: the source (or *Detect language*) and target selected each time the popup opens.
 - **Fallback language**: the target the popup switches to when the text is already in the target language. Text in the fallback language switches back to the default target.
-- **Hotkey**: click it, then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Windows treats Ctrl+Alt as AltGr, so a Ctrl+Alt shortcut that types a character on your keyboard (Ctrl+Alt+E types € on many European layouts) is refused: it would block that character everywhere.
+- **Hotkey**: click it (or press Enter or Space on it), then press the new shortcut (Ctrl, Alt or Win + a letter, digit, Space or F1-F12). Escape cancels. Windows treats Ctrl+Alt as AltGr, so a Ctrl+Alt shortcut that types a character on your keyboard (Ctrl+Alt+E types € on many European layouts) is refused: it would block that character everywhere.
 - **Theme**: *System* follows the Windows light or dark mode, even when it changes while Glose runs. *Light* and *Dark* keep one theme.
 - **Start Glose with Windows** (off by default): Glose then starts hidden in the notification area.
 

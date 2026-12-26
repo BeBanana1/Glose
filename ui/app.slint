@@ -48,6 +48,10 @@ export component AppWindow inherits Window {
     background: root.translucent ? transparent : Palette.background;
     default-font-size: 14px;
 
+    // At least 4.5:1 on the background, with or without the Acrylic backdrop: it makes the
+    // light theme darker (about #dcdcdc) and the dark theme lighter (about #464646).
+    property <color> error-color: Palette.color-scheme == ColorScheme.dark ? #ff99a4 : #a4262c;
+
     // --- State shared with Rust ---
     in property <bool> translucent: false;
     // Target languages, and source languages ("Detect language" first).
@@ -65,6 +69,12 @@ export component AppWindow inherits Window {
     in property <bool> copied;
     // The source text waits for the user to press Translate before it is sent to DeepL.
     in property <bool> unsent;
+    // The source text was just edited, and waits for a pause in the typing to be sent.
+    in property <bool> edit-pending;
+    // The result is the translation of the text on screen, and can be copied. The previous
+    // one stays there while the user types, during a request and after an error.
+    out property <bool> result-is-current: root.result-text != "" && !root.unsent
+        && !root.edit-pending && !root.busy && !root.status-is-error;
     in-out property <bool> pinned;
     in property <string> hotkey-text;
 
@@ -91,8 +101,7 @@ export component AppWindow inherits Window {
     callback languages-changed();
     callback translate-clicked();
     callback copy-result();
-    // Copies the result and closes the popup, unless it is pinned. Does nothing as long as
-    // the result is not the translation of the current text.
+    // Copies the result and closes the popup, unless it is pinned.
     callback copy-and-close();
     callback dismiss();
     callback save-settings();
@@ -138,6 +147,22 @@ export component AppWindow inherits Window {
         root.translate-clicked();
     }
 
+    // Set by the key that saved the settings, until another key is pressed. Held down, it
+    // would save again, or type in the text box once the settings close.
+    property <bool> ignore-repeats;
+    function save() {
+        root.ignore-repeats = true;
+        root.save-settings();
+    }
+
+    function start-recording() {
+        if (!root.recording) {
+            root.recording = true;
+            root.recording-changed(true);
+        }
+        recorder-scope.focus();
+    }
+
     changed settings-open => {
         if (root.settings-open) {
             root.settings-opened();
@@ -154,6 +179,13 @@ export component AppWindow inherits Window {
     }
 
     key-scope := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.repeat && root.ignore-repeats) {
+                return accept;
+            }
+            root.ignore-repeats = false;
+            reject
+        }
         key-pressed(event) => {
             if (event.text == Key.Escape && !root.recording) {
                 if (root.settings-open) {
@@ -172,7 +204,7 @@ export component AppWindow inherits Window {
                 }
                 if (root.unsent) {
                     root.translate-unsent();
-                } else {
+                } else if (root.result-is-current) {
                     root.copy-and-close();
                 }
                 return accept;
@@ -302,12 +334,12 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             overflow: elide;
                             font-size: 12px;
-                            color: root.status-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
+                            color: root.status-is-error ? root.error-color : Palette.foreground.transparentize(0.45);
                         }
                         Button {
                             text: root.unsent ? "Translate" : root.copied ? "Copied" : "Copy";
                             primary: true;
-                            enabled: root.unsent || root.result-text != "";
+                            enabled: root.unsent || root.result-is-current;
                             clicked => {
                                 if (root.unsent) {
                                     root.translate-unsent();
@@ -330,6 +362,7 @@ export component AppWindow inherits Window {
                         input-type: password;
                         placeholder-text: "xxxxxxxx-xxxx-…:fx";
                         text <=> root.api-key;
+                        accepted => { root.save(); }
                     }
                     Text {
                         text: "Free keys end with \":fx\". Stored in Windows Credential Manager.";
@@ -394,23 +427,29 @@ export component AppWindow inherits Window {
                             alignment: center;
                             spacing: 2px;
                             Text { text: "Hotkey"; font-weight: 600; color: Palette.foreground; }
-                            Text {
+                            hotkey-hint := Text {
                                 text: root.hotkey-error != "" ? root.hotkey-error
                                     : root.recording ? "Press the new shortcut (Esc to cancel)"
                                     : "Click the shortcut to change it";
                                 font-size: 12px;
                                 overflow: elide;
-                                color: root.hotkey-error != "" ? #e5484d : Palette.foreground.transparentize(0.45);
+                                color: root.hotkey-error != "" ? root.error-color : Palette.foreground.transparentize(0.45);
                             }
                         }
                         Rectangle {
+                            accessible-role: button;
+                            accessible-label: "Hotkey: " + hotkey-value.text;
+                            accessible-description: hotkey-hint.text;
+                            accessible-action-default => { root.start-recording(); }
                             width: 200px;
                             height: 32px;
                             border-radius: 4px;
-                            border-width: 1px;
-                            border-color: root.recording ? Palette.accent-background : Palette.border;
+                            border-width: recorder-scope.has-focus && !root.recording ? 2px : 1px;
+                            border-color: root.recording ? Palette.accent-background
+                                : recorder-scope.has-focus ? Palette.foreground : Palette.border;
                             background: Palette.control-background;
-                            Text {
+                            hotkey-value := Text {
+                                accessible-role: none;
                                 text: root.recording ? root.recording-text : root.hotkey-text;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
@@ -418,15 +457,11 @@ export component AppWindow inherits Window {
                             }
                             TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => {
-                                    if (!root.recording) {
-                                        root.recording = true;
-                                        root.recording-changed(true);
-                                    }
-                                    rec-fs.focus();
-                                }
+                                clicked => { root.start-recording(); }
                             }
-                            rec-fs := FocusScope {
+                            recorder-scope := FocusScope {
+                                x: 0;
+                                width: 0; // leaves the clicks to the touch area
                                 // Clicking another control cancels the recording, otherwise the
                                 // hotkey would stay released and Escape would not reach this scope.
                                 changed has-focus => {
@@ -436,7 +471,15 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 key-pressed(event) => {
-                                    if (!root.recording) { return reject; }
+                                    if (!root.recording) {
+                                        if (!event.repeat && (event.text == Key.Return || event.text == Key.Space)) {
+                                            root.start-recording();
+                                            return accept;
+                                        }
+                                        return reject;
+                                    }
+                                    // Such as the key that started the recording, held down.
+                                    if (event.repeat) { return accept; }
                                     if (event.text == Key.Escape) {
                                         root.recording = false;
                                         root.recording-changed(false);
@@ -492,12 +535,12 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             font-size: 12px;
                             overflow: elide;
-                            color: root.save-error != "" || root.usage-is-error ? #e5484d : Palette.foreground.transparentize(0.45);
+                            color: root.save-error != "" || root.usage-is-error ? root.error-color : Palette.foreground.transparentize(0.45);
                         }
                         Button {
                             text: "Save";
                             primary: true;
-                            clicked => { root.save-settings(); }
+                            clicked => { root.save(); }
                         }
                     }
                 }}

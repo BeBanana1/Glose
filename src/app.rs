@@ -104,10 +104,17 @@ impl State {
         state
     }
 
+    /// The text on screen is about to be sent, or will not be: no longer waits for a pause in
+    /// the typing.
+    fn end_edit(&self) {
+        self.debounce.stop();
+        self.app.set_edit_pending(false);
+    }
+
     /// Keeps the source text on screen without sending it to DeepL, until the user asks for
     /// it with the Translate button. `status` tells why.
     fn hold(&self, status: &str) {
-        self.debounce.stop();
+        self.end_edit();
         // Also drops any translation still in flight.
         self.latest.fetch_add(1, Ordering::SeqCst);
         if self.app.get_result_text().is_empty() {
@@ -149,7 +156,7 @@ impl State {
     }
 
     pub fn translate_now(&self) {
-        self.debounce.stop();
+        self.end_edit();
         self.app.set_unsent(false);
         let text = self.app.get_source_text().to_string();
         let source = source_code(self.app.get_source_index());
@@ -408,16 +415,6 @@ impl State {
         app.invoke_select_unsent();
     }
 
-    /// True if the result on screen is the translation of the text on screen. The previous
-    /// one stays there while the user types, during a request and after an error.
-    fn result_is_current(&self) -> bool {
-        !self.app.get_result_text().is_empty()
-            && !self.app.get_unsent()
-            && !self.app.get_busy()
-            && !self.app.get_status_is_error()
-            && !self.debounce.running()
-    }
-
     /// Copies the result, and says so on the button for a moment. Returns true if it worked.
     fn copy_result(&self) -> bool {
         if !win::set_clipboard_text(&self.app.get_result_text()) {
@@ -555,6 +552,7 @@ pub fn connect_callbacks(state: &Rc<State>) {
             st.translate_auto(); // puts it on hold: no need to wait for a pause
             return;
         }
+        st.app.set_edit_pending(true);
         let w = Rc::downgrade(&st);
         st.debounce.start(
             TimerMode::SingleShot,
@@ -627,7 +625,7 @@ pub fn connect_callbacks(state: &Rc<State>) {
     let weak = Rc::downgrade(state);
     app.on_copy_and_close(move || {
         let Some(st) = weak.upgrade() else { return };
-        if st.result_is_current() && st.copy_result() && !st.app.get_pinned() {
+        if st.copy_result() && !st.app.get_pinned() {
             st.hide_popup();
         }
     });

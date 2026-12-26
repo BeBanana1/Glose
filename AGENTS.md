@@ -100,6 +100,8 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 
 - Use the Slint `fluent` style and the `Palette` global for colors, so light and dark themes keep working. Check both themes after any UI change.
 - Icons use the **Segoe Fluent Icons** font. The software renderer has no emoji fallback: emoji and other symbol characters render as empty boxes.
+- Everything that can be clicked in the settings also works with the keyboard, and has an `accessible-role` and an `accessible-label`.
+- Error messages use `error-color`, which is readable (4.5:1) in both themes.
 - Every icon button needs a `label`: it is its tooltip and its name for screen readers.
 - Keep the popup keyboard-friendly: Escape closes it, focus lands in the source text box when it opens.
 - UI text is English (see [Language](#language)), short and plain.
@@ -124,14 +126,14 @@ If linking fails with `LNK1104`, the project path is too long for MSVC: set `CAR
 The unit tests (`cargo test --release`) cover the logic that needs neither Windows nor the network, and must stay that way: they never touch the real clipboard, credential, registry or config file. There are no automated tests for the Win32 and UI behavior. After a change that touches them, check by hand:
 
 1. First launch with no API key opens the settings view.
-2. Saving a valid key shows the monthly usage; an invalid key shows a clear error; saving an empty field removes the key.
+2. Saving a valid key (with **Save**, or Enter in the field) shows the monthly usage; an invalid key shows a clear error; saving an empty field removes the key.
 3. Selecting text in another app and pressing the hotkey opens the popup near the cursor with the translation.
 4. Text already in the target language is translated to the fallback language.
 5. Editing the source text re-translates after a short pause.
 6. Escape and clicking elsewhere close the popup; the pin keeps it open, and in the same place when the hotkey is pressed again. Ctrl+Enter copies the translation and closes the popup.
 7. Launching the executable again while it runs shows the popup instead of starting a second instance.
-8. Changing the hotkey works, and a hotkey already used by another app is rejected with a message.
-9. The autostart option adds and removes the `Glose` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+8. Changing the hotkey works, with the mouse and with the keyboard (Tab, then Enter or Space), and a hotkey already used by another app is rejected with a message.
+9. The autostart option is off on first launch, and adds and removes the `Glose` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 10. The UI looks right in both light and dark Windows themes, with the Acrylic backdrop on Windows 11.
 11. Idle private memory is still under 15 MB.
 12. In Windows Terminal, pressing the hotkey with nothing selected while a command runs does not stop it.
