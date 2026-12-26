@@ -6,7 +6,6 @@ description = "Lightweight DeepL client for Windows"
 license = "MIT"
 
 [dependencies]
-arboard = "3.7.0"
 dirs = "7.0.0"
 global-hotkey = "0.11.0"
 raw-window-handle = "0.6.2"

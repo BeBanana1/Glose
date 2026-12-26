@@ -239,24 +239,58 @@ fn clipboard_data(_lock: &ClipboardLock, format: u32) -> Option<Vec<u8>> {
 }
 
 /// Puts a copy of `data` on the clipboard in `format`. Needs a `ClipboardLock`.
-fn set_clipboard_data(_lock: &ClipboardLock, format: u32, data: &[u8]) {
+/// Returns true if it worked.
+fn set_clipboard_data(_lock: &ClipboardLock, format: u32, data: &[u8]) -> bool {
     unsafe {
         let h = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, data.len().max(1));
         if h.is_null() {
-            return;
+            return false;
         }
         let p = GlobalLock(h).cast::<u8>();
         if p.is_null() {
             GlobalFree(h);
-            return;
+            return false;
         }
         std::ptr::copy_nonoverlapping(data.as_ptr(), p, data.len());
         GlobalUnlock(h);
         // On success the system owns the memory.
-        if SetClipboardData(format, h).is_null() {
+        let ok = !SetClipboardData(format, h).is_null();
+        if !ok {
             GlobalFree(h);
         }
+        ok
     }
+}
+
+/// Text of CF_UNICODETEXT data: UTF-16 up to a null character.
+fn decode_text(data: &[u8]) -> String {
+    let units: Vec<u16> = data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&c| u16::from_ne_bytes(c))
+        .take_while(|&u| u != 0)
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+/// Text on the clipboard, if it holds any.
+fn read_text(lock: &ClipboardLock) -> Option<String> {
+    clipboard_data(lock, u32::from(CF_UNICODETEXT)).map(|data| decode_text(&data))
+}
+
+fn clipboard_text() -> Option<String> {
+    read_text(&ClipboardLock::open()?)
+}
+
+/// Replaces the clipboard contents with `text`. Returns true if it worked.
+pub fn set_clipboard_text(text: &str) -> bool {
+    let Some(lock) = ClipboardLock::open() else {
+        return false;
+    };
+    let data: Vec<u8> = wide(text).into_iter().flat_map(u16::to_ne_bytes).collect();
+    unsafe { EmptyClipboard() };
+    set_clipboard_data(&lock, u32::from(CF_UNICODETEXT), &data)
 }
 
 /// Saved clipboard contents: every format stored in global memory, with its data
@@ -297,23 +331,10 @@ fn restore_clipboard(lock: &ClipboardLock, saved: &ClipboardContents) {
     }
 }
 
-fn clipboard_text() -> Option<String> {
-    arboard::Clipboard::new().ok()?.get_text().ok()
-}
-
 /// Reads the text just copied and puts the saved contents back, without letting go of the
 /// clipboard in between.
 fn take_copy(lock: &ClipboardLock, saved: &ClipboardContents) -> Option<String> {
-    let text = clipboard_data(lock, u32::from(CF_UNICODETEXT)).map(|data| {
-        let units: Vec<u16> = data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|&c| u16::from_ne_bytes(c))
-            .take_while(|&u| u != 0)
-            .collect();
-        String::from_utf16_lossy(&units)
-    });
+    let text = read_text(lock);
     restore_clipboard(lock, saved);
     text
 }

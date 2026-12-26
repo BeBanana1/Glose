@@ -399,11 +399,7 @@ impl State {
 
     /// Copies the result, and says so on the button for a moment. Returns true if it worked.
     fn copy_result(&self) -> bool {
-        let text = self.app.get_result_text().to_string();
-        if arboard::Clipboard::new()
-            .and_then(|mut c| c.set_text(text))
-            .is_err()
-        {
+        if !win::set_clipboard_text(&self.app.get_result_text()) {
             return false;
         }
         self.app.set_copied(true);
