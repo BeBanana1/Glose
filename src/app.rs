@@ -174,13 +174,17 @@ impl State {
             }
         };
         self.app.set_busy(true);
-        let _ = self.jobs.send(Job::Translate {
+        let sent = self.jobs.send(Job::Translate {
             seq,
             text,
             source,
             target: target.to_string(),
             secondary,
         });
+        if sent.is_err() {
+            // The worker thread is gone: say so instead of waiting for it forever.
+            self.show_result(seq, Err("Internal error, please restart Glose".into()));
+        }
     }
 
     pub fn show_result(&self, seq: u64, result: Result<Outcome, String>) {

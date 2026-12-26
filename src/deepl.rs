@@ -3,9 +3,14 @@
 use crate::win::http::{Client, Error};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use std::cell::OnceCell;
+
+const USER_AGENT: &str = concat!("glose/", env!("CARGO_PKG_VERSION"));
 
 pub struct DeepL {
-    http: Client,
+    /// Created by the first request. If that fails, the request returns the error, and the
+    /// next one tries again.
+    http: OnceCell<Client>,
     key: String,
 }
 
@@ -35,9 +40,17 @@ pub struct Translated {
 impl DeepL {
     pub fn new() -> Self {
         Self {
-            http: Client::new("glose/0.1").expect("WinHTTP"),
+            http: OnceCell::new(),
             key: String::new(),
         }
+    }
+
+    fn http(&self) -> Result<&Client, Error> {
+        if let Some(client) = self.http.get() {
+            return Ok(client);
+        }
+        let client = Client::new(USER_AGENT)?;
+        Ok(self.http.get_or_init(|| client))
     }
 
     pub fn set_key(&mut self, key: String) {
@@ -56,7 +69,8 @@ impl DeepL {
         }
     }
 
-    /// Sends a request to the API and reads its JSON answer.
+    /// Sends a request to the API, with a JSON body unless it is empty, and reads its JSON
+    /// answer.
     fn request<T: DeserializeOwned>(
         &self,
         method: &str,
@@ -64,13 +78,13 @@ impl DeepL {
         body: &[u8],
     ) -> Result<T, String> {
         let auth = format!("DeepL-Auth-Key {}", self.key);
-        let headers = [
-            ("Authorization", auth.as_str()),
-            ("Content-Type", "application/json"),
-        ];
+        let mut headers = vec![("Authorization", auth.as_str())];
+        if !body.is_empty() {
+            headers.push(("Content-Type", "application/json"));
+        }
         let response = self
-            .http
-            .request(method, self.host(), path, &headers, body)
+            .http()
+            .and_then(|http| http.request(method, self.host(), path, &headers, body))
             .map_err(|e| match e {
                 // The key is the only header that can hold one.
                 Error::InvalidHeader => "The API key contains an invalid character".to_string(),
@@ -114,6 +128,7 @@ fn explain_status(code: u16) -> String {
     match code {
         401 | 403 => "API key rejected (check it in the settings)".into(),
         407 => "The proxy asks for a password, which Glose does not support".into(),
+        413 => "The text is too long for DeepL".into(),
         429 => "Too many requests, try again in a moment".into(),
         456 => "Monthly character quota exceeded".into(),
         500..=599 => format!("DeepL is unavailable (error {code})"),

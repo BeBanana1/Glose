@@ -31,6 +31,8 @@ impl Drop for Handle {
 pub enum Error {
     /// A header holds a character that is not allowed there. Nothing was sent.
     InvalidHeader,
+    /// The answer is longer than `MAX_BODY`.
+    TooLong,
     /// WinHTTP or system error code.
     Network(u32),
 }
@@ -40,6 +42,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let reason = match *self {
             Self::InvalidHeader => return f.write_str("Invalid character in the request"),
+            Self::TooLong => "the answer is too long",
             Self::Network(ERROR_WINHTTP_NAME_NOT_RESOLVED | ERROR_WINHTTP_CANNOT_CONNECT) => {
                 "the server cannot be reached"
             }
@@ -173,10 +176,12 @@ impl Client {
     }
 }
 
+/// Longest answer read. DeepL refuses requests over 128 KiB, so its own answers are far
+/// shorter: a longer one comes from something else, such as a faulty proxy.
+const MAX_BODY: usize = 8 * 1024 * 1024;
+
 fn read_body(request: &Handle) -> Result<Vec<u8>, Error> {
-    let mut body = Vec::new();
-    let mut part = [0u8; 8192];
-    loop {
+    read_parts(|part| {
         let mut read = 0;
         check(unsafe {
             WinHttpReadData(
@@ -186,10 +191,23 @@ fn read_body(request: &Handle) -> Result<Vec<u8>, Error> {
                 &mut read,
             )
         })?;
-        if read == 0 {
+        Ok(read as usize)
+    })
+}
+
+/// Calls `read`, which fills the start of a buffer and returns how much, until it returns 0.
+fn read_parts(mut read: impl FnMut(&mut [u8]) -> Result<usize, Error>) -> Result<Vec<u8>, Error> {
+    let mut body = Vec::new();
+    let mut part = [0u8; 8192];
+    loop {
+        let len = read(&mut part)?;
+        if len == 0 {
             return Ok(body);
         }
-        body.extend_from_slice(&part[..read as usize]);
+        if body.len() + len > MAX_BODY {
+            return Err(Error::TooLong);
+        }
+        body.extend_from_slice(&part[..len]);
     }
 }
 
@@ -210,5 +228,35 @@ mod tests {
         for value in ["a\r\nX: b", "a\nb", "a\0b", "é", "\u{7f}"] {
             assert_eq!(header_lines(&[("A", value)]), Err(Error::InvalidHeader));
         }
+    }
+
+    #[test]
+    fn an_answer_is_read_to_the_end() {
+        let mut parts = ["one ", "two ", "three"].iter();
+        let body = read_parts(|buffer| {
+            let part = parts.next().map_or("", |p| *p).as_bytes();
+            buffer[..part.len()].copy_from_slice(part);
+            Ok(part.len())
+        });
+        assert_eq!(body, Ok(b"one two three".to_vec()));
+    }
+
+    #[test]
+    fn an_endless_answer_is_given_up() {
+        let mut total = 0;
+        let body = read_parts(|buffer| {
+            total += buffer.len();
+            Ok(buffer.len())
+        });
+        assert_eq!(body, Err(Error::TooLong));
+        assert!(total <= MAX_BODY + 8192);
+    }
+
+    #[test]
+    fn an_error_while_reading_is_passed_on() {
+        assert_eq!(
+            read_parts(|_| Err(Error::Network(12002))),
+            Err(Error::Network(12002))
+        );
     }
 }
